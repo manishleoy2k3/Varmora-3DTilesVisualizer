@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getRoomTemplateById } from '@/data/rooms';
 import { VARMORA_TILES } from '@/data/tiles';
 import { PanoramaHotspot, SceneConfig, SurfaceId } from '@/types/scene';
 
@@ -8,12 +9,8 @@ export interface PanoramaRenderOptions {
   cameraPosition: [number, number, number];
 }
 
-export const ROOM_PANORAMA_VIEWPOINTS: Record<string, [number, number, number]> = {
-  'modern-master-bathroom': [0.25, 1.55, 0.35],
-};
-
 export function getRoomCameraPosition(roomTemplateId: string): [number, number, number] {
-  return ROOM_PANORAMA_VIEWPOINTS[roomTemplateId] ?? [0.25, 1.55, 0.35];
+  return getRoomTemplateById(roomTemplateId).cameraEye;
 }
 
 /**

@@ -5,13 +5,20 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Compass,
   Loader2,
   Maximize2,
   Minimize2,
   Minus,
+  Pause,
+  Play,
   Plus,
-  AlertTriangle,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import { createEquirectangularFallbackDataUrl } from '@/lib/three/testPanorama';
@@ -43,10 +50,13 @@ export interface Immersive360ViewerProps {
 interface CameraState {
   lon: number;
   lat: number;
+  targetLon: number;
+  targetLat: number;
   targetFov: number;
   velLon: number;
   velLat: number;
   isDragging: boolean;
+  autoRotate: boolean;
 }
 
 interface DeviceOrientationState {
@@ -144,11 +154,13 @@ function PanoramaSphere({
       return;
     }
 
-    // Apply inertia when not actively dragging
+    // Apply inertia or auto-rotate when not actively dragging
     if (!state.isDragging) {
-      if (Math.abs(state.velLon) > 0.001 || Math.abs(state.velLat) > 0.001) {
-        state.lon += state.velLon;
-        state.lat = THREE.MathUtils.clamp(state.lat + state.velLat, -85, 85);
+      if (state.autoRotate) {
+        state.targetLon += delta * 10;
+      } else if (Math.abs(state.velLon) > 0.001 || Math.abs(state.velLat) > 0.001) {
+        state.targetLon += state.velLon;
+        state.targetLat = THREE.MathUtils.clamp(state.targetLat + state.velLat, -85, 85);
         const damping = Math.exp(-7.5 * delta);
         state.velLon *= damping;
         state.velLat *= damping;
@@ -157,6 +169,11 @@ function PanoramaSphere({
         state.velLat = 0;
       }
     }
+
+    // Smoothly interpolate current lon/lat toward targetLon/targetLat
+    const smoothFactor = Math.min(1, delta * 14);
+    state.lon = THREE.MathUtils.lerp(state.lon, state.targetLon, smoothFactor);
+    state.lat = THREE.MathUtils.lerp(state.lat, state.targetLat, smoothFactor);
 
     // Position camera at centre (0, 0, 0) and look outward
     const phi = THREE.MathUtils.degToRad(90 - state.lat);
@@ -237,14 +254,18 @@ export function Immersive360Viewer({
   const [motionEnabled, setMotionEnabled] = useState<boolean>(false);
   const [motionNotice, setMotionNotice] = useState<string | null>(null);
   const [activeHotspot, setActiveHotspot] = useState<PanoramaHotspot | null>(null);
+  const [autoRotate, setAutoRotate] = useState<boolean>(false);
 
   const cameraStateRef = useRef<CameraState>({
     lon: initialLon,
     lat: initialLat,
+    targetLon: initialLon,
+    targetLat: initialLat,
     targetFov: defaultFov,
     velLon: 0,
     velLat: 0,
     isDragging: false,
+    autoRotate: false,
   });
 
   const orientationRef = useRef<DeviceOrientationState>({
@@ -448,6 +469,58 @@ export function Immersive360Viewer({
     [minFov, maxFov]
   );
 
+  const handlePanStep = useCallback((dLon: number, dLat: number) => {
+    const state = cameraStateRef.current;
+    state.autoRotate = false;
+    setAutoRotate(false);
+    state.targetLon += dLon;
+    state.targetLat = THREE.MathUtils.clamp(state.targetLat + dLat, -85, 85);
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    const state = cameraStateRef.current;
+    state.autoRotate = false;
+    setAutoRotate(false);
+    state.targetLon = initialLon;
+    state.targetLat = initialLat;
+    state.targetFov = defaultFov;
+    state.velLon = 0;
+    state.velLat = 0;
+  }, [initialLon, initialLat, defaultFov]);
+
+  const handleToggleAutoRotate = useCallback(() => {
+    setAutoRotate((prev) => {
+      const next = !prev;
+      cameraStateRef.current.autoRotate = next;
+      return next;
+    });
+  }, []);
+
+  // Keyboard navigation (Arrow keys / WASD / +/- / R)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        handlePanStep(-18, 0);
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        handlePanStep(18, 0);
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        handlePanStep(0, 12);
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        handlePanStep(0, -12);
+      } else if (e.key === '+' || e.key === '=') {
+        handleZoomDelta(-10);
+      } else if (e.key === '-') {
+        handleZoomDelta(10);
+      } else if (e.key === 'r' || e.key === 'R') {
+        handleResetView();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handlePanStep, handleZoomDelta, handleResetView]);
+
   const handleToggleFullscreen = async () => {
     const el = containerRef.current;
     if (!el) return;
@@ -477,6 +550,8 @@ export function Immersive360Viewer({
     if (pointersRef.current.size === 1) {
       lastSinglePointerRef.current = { x: e.clientX, y: e.clientY };
       cameraStateRef.current.isDragging = true;
+      cameraStateRef.current.autoRotate = false;
+      setAutoRotate(false);
       cameraStateRef.current.velLon = 0;
       cameraStateRef.current.velLat = 0;
       prevPinchDistRef.current = null;
@@ -509,15 +584,17 @@ export function Immersive360Viewer({
         lastSinglePointerRef.current = { x: e.clientX, y: e.clientY };
 
         const state = cameraStateRef.current;
-        // Scale sensitivity by current FOV so zoomed-in dragging feels precise
-        const sensitivity = (state.targetFov / 75) * 0.16;
+        // Scale sensitivity by current FOV so zoomed-in dragging feels responsive & smooth
+        const sensitivity = (state.targetFov / 75) * 0.28;
         const dLon = -dx * sensitivity;
         const dLat = dy * sensitivity;
 
-        state.lon += dLon;
-        state.lat = THREE.MathUtils.clamp(state.lat + dLat, -85, 85);
-        state.velLon = dLon * 0.65;
-        state.velLat = dLat * 0.65;
+        state.targetLon += dLon;
+        state.targetLat = THREE.MathUtils.clamp(state.targetLat + dLat, -85, 85);
+        state.lon = state.targetLon;
+        state.lat = state.targetLat;
+        state.velLon = dLon * 0.7;
+        state.velLat = dLat * 0.7;
       }
     },
     [handleZoomDelta]
@@ -591,17 +668,17 @@ export function Immersive360Viewer({
         />
       </Canvas>
 
-      {/* VisualEz-style Top-Left Minimal Controls: Plus, Minus, Fullscreen */}
+      {/* VisualEz-style Top-Left Controls: Plus, Minus, Fullscreen, Auto-360°, Reset */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute top-3.5 left-3.5 z-20 flex flex-col gap-1.5"
+        className="absolute top-3.5 left-3.5 z-20 flex flex-col gap-2"
       >
         <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-700/80 bg-zinc-950/80 backdrop-blur-md shadow-xl">
           <button
             type="button"
             onClick={() => handleZoomDelta(-10)}
             aria-label="Zoom in"
-            title="Zoom in"
+            title="Zoom in (+)"
             className="flex h-9 w-9 items-center justify-center text-zinc-100 transition hover:bg-zinc-800 cursor-pointer border-b border-zinc-800"
           >
             <Plus className="h-4 w-4" />
@@ -610,10 +687,30 @@ export function Immersive360Viewer({
             type="button"
             onClick={() => handleZoomDelta(10)}
             aria-label="Zoom out"
-            title="Zoom out"
+            title="Zoom out (-)"
             className="flex h-9 w-9 items-center justify-center text-zinc-100 transition hover:bg-zinc-800 cursor-pointer border-b border-zinc-800"
           >
             <Minus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleAutoRotate}
+            aria-label={autoRotate ? 'Pause 360° tour' : 'Auto-rotate 360°'}
+            title={autoRotate ? 'Pause 360° tour' : 'Auto-rotate 360°'}
+            className={`flex h-9 w-9 items-center justify-center transition cursor-pointer border-b border-zinc-800 ${
+              autoRotate ? 'bg-amber-500/20 text-amber-300' : 'text-zinc-100 hover:bg-zinc-800'
+            }`}
+          >
+            {autoRotate ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={handleResetView}
+            aria-label="Reset 360° view"
+            title="Reset view (R)"
+            className="flex h-9 w-9 items-center justify-center text-zinc-100 transition hover:bg-zinc-800 cursor-pointer border-b border-zinc-800"
+          >
+            <RotateCcw className="h-4 w-4" />
           </button>
           <button
             type="button"
@@ -629,6 +726,58 @@ export function Immersive360Viewer({
             )}
           </button>
         </div>
+
+        {/* 360° Directional Look Pad (Left / Right / Up / Down) */}
+        <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-zinc-700/80 bg-zinc-950/80 p-1 backdrop-blur-md shadow-xl">
+          <div />
+          <button
+            type="button"
+            onClick={() => handlePanStep(0, 18)}
+            aria-label="Look up"
+            title="Look up (Up arrow)"
+            className="flex h-6 w-6 items-center justify-center rounded text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+          >
+            <ChevronUp className="h-3.5 w-3.5" />
+          </button>
+          <div />
+          <button
+            type="button"
+            onClick={() => handlePanStep(-30, 0)}
+            aria-label="Look left"
+            title="Look left (Left arrow)"
+            className="flex h-6 w-6 items-center justify-center rounded text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+          <div className="flex h-6 w-6 items-center justify-center text-[9px] font-semibold text-amber-400">
+            360°
+          </div>
+          <button
+            type="button"
+            onClick={() => handlePanStep(30, 0)}
+            aria-label="Look right"
+            title="Look right (Right arrow)"
+            className="flex h-6 w-6 items-center justify-center rounded text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+          <div />
+          <button
+            type="button"
+            onClick={() => handlePanStep(0, -18)}
+            aria-label="Look down"
+            title="Look down (Down arrow)"
+            className="flex h-6 w-6 items-center justify-center rounded text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+          <div />
+        </div>
+      </div>
+
+      {/* Subtle 360° Interaction Hint (Bottom Center) */}
+      <div className="pointer-events-none absolute bottom-3.5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/10 bg-zinc-950/75 px-3 py-1 text-[11px] text-zinc-300 backdrop-blur-md">
+        Drag to look 360° (Left / Right / Up / Down) · Scroll to zoom · Switch to <span className="text-amber-300 font-medium">3D Editor</span> for full 3D orbit
       </div>
 
       {/* Optional Status Badge (Top-Right) */}
