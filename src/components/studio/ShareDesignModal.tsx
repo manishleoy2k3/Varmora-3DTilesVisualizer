@@ -4,13 +4,14 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   ExternalLink,
   Loader2,
   MessageCircle,
-  QrCode,
   Share2,
   X,
 } from 'lucide-react';
+import { generateQrMatrix } from '@/lib/share/qrSvg';
 import { SceneConfig } from '@/types/scene';
 
 interface ShareDesignModalProps {
@@ -144,15 +145,52 @@ export function ShareDesignModal({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white p-1.5 text-black">
-                  <QrCode className="h-12 w-12" />
+              <div className="flex items-center gap-3.5 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg bg-white p-1.5 text-black">
+                  {(() => {
+                    const matrix = generateQrMatrix(shareUrl);
+                    const n = matrix.length;
+                    return (
+                      <svg
+                        id="varmora-dynamic-qr-svg"
+                        viewBox={`0 0 ${n + 4} ${n + 4}`}
+                        className="h-full w-full"
+                        shapeRendering="crispEdges"
+                      >
+                        <rect width={n + 4} height={n + 4} fill="#ffffff" />
+                        {matrix.map((row, r) =>
+                          row.map((dark, c) =>
+                            dark ? (
+                              <rect key={`${r}-${c}`} x={c + 2} y={r + 2} width={1} height={1} fill="#111111" />
+                            ) : null
+                          )
+                        )}
+                      </svg>
+                    );
+                  })()}
                 </div>
-                <div className="space-y-1">
-                  <div className="font-medium text-zinc-200">Showroom QR Presentation</div>
+                <div className="space-y-1.5">
+                  <div className="font-semibold text-zinc-100">Dynamic 360° Showroom QR Code</div>
                   <p className="text-[11px] text-zinc-400">
-                    Share this link or open the customer presentation view for 360° exploration & enquiry capture.
+                    Customers can scan this QR code on their phone to explore their custom-measured 360° Varmora design at home.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const svg = document.getElementById('varmora-dynamic-qr-svg');
+                      if (!svg) return;
+                      const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `varmora-360-qr-${scene.id}.svg`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-white/10 cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" /> Download QR (SVG)
+                  </button>
                 </div>
               </div>
 

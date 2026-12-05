@@ -164,10 +164,20 @@ export interface SurfaceDefinition {
   compatibleApplication: TileApplication;
 }
 
+export interface CustomRoomDimensions {
+  width: number;
+  depth: number;
+  height: number;
+  shape?: 'rect' | 'l_shape';
+  cutoutWidth?: number;
+  cutoutDepth?: number;
+}
+
 export interface SceneConfig {
   id: string;
   name: string;
   roomTemplateId: string;
+  customDimensions?: CustomRoomDimensions;
   surfaces: Record<SurfaceId, SurfaceConfig>;
   lighting: LightingConfig;
   furniture?: PlacedAsset[];

@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SceneConfig } from '@/types/scene';
+import type { CustomDesignConfig, DesignModuleType } from '@/modules/custom-design/types';
 
 export interface SharedProjectRecord {
   publicProjectId: string;
-  scene: SceneConfig;
+  moduleType?: DesignModuleType;
+  scene?: SceneConfig;
+  customDesign?: CustomDesignConfig;
   panoramaDataUrl?: string | null;
   revoked: boolean;
   createdAt: string;

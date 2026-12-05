@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { getBathroomFurnitureForTemplate } from '@/data/bathroomTemplates';
-import { getRoomTemplateById } from '@/data/rooms';
+import { getEffectiveRoomDimensions, getRoomTemplateById } from '@/data/rooms';
 import { SceneConfig, SurfaceId, TileProduct } from '@/types/scene';
 import { AssetModel } from './AssetModel';
 import { TiledSurface } from './TiledSurface';
@@ -26,10 +26,10 @@ export function BathroomRoom({
   customTiles,
 }: BathroomRoomProps) {
   const template = getRoomTemplateById(scene.roomTemplateId);
-  const { width: W, depth: D, height: H } = template.dimensionsM;
+  const { width: W, depth: D, height: H } = getEffectiveRoomDimensions(scene);
 
   const featureSurface = template.surfaces.find((s) => s.id === 'shower_wall');
-  const showerWallW = featureSurface?.widthM ?? 1.5;
+  const showerWallW = Math.min(featureSurface?.widthM ?? 1.5, W * 0.42);
   const showerWallX = -W / 2 + showerWallW / 2;
 
   const furniture = useMemo(() => {

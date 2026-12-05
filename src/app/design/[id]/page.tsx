@@ -85,9 +85,61 @@ export default function CustomerDesignPage({
     );
   }
 
-  const room = getRoomTemplateById(project.scene.roomTemplateId);
-  const ambiance = getAmbiancePresetById(project.scene.lighting.ambianceId);
-  const surfaceKeys = Object.keys(project.scene.surfaces) as SurfaceId[];
+  const isCustomDesign = project.moduleType === 'custom_design' && Boolean(project.customDesign);
+  const customDesign = project.customDesign;
+  const legacyScene = project.scene;
+
+  const projectName = isCustomDesign
+    ? customDesign!.name
+    : legacyScene?.name ?? 'Varmora Design';
+  const roomSubtitle = isCustomDesign
+    ? `Custom ${customDesign!.roomType} (${customDesign!.widthM.toFixed(1)}m × ${customDesign!.depthM.toFixed(1)}m)`
+    : legacyScene
+      ? getRoomTemplateById(legacyScene.roomTemplateId).name
+      : 'Varmora Room';
+  const ambiance = getAmbiancePresetById(
+    isCustomDesign ? customDesign!.lighting.ambianceId : legacyScene?.lighting.ambianceId
+  );
+
+  const surfaceRows: Array<{
+    key: string;
+    label: string;
+    tileId: string;
+    widthMm: number;
+    heightMm: number;
+    arrangement: string;
+  }> = isCustomDesign
+    ? [
+        {
+          key: 'floor',
+          label: 'Floor',
+          tileId: customDesign!.floorSurface.tileId,
+          widthMm: customDesign!.floorSurface.dimensionsMm.width,
+          heightMm: customDesign!.floorSurface.dimensionsMm.height,
+          arrangement: customDesign!.floorSurface.arrangement,
+        },
+        ...customDesign!.walls.map((w) => ({
+          key: w.id,
+          label: w.label,
+          tileId: w.surfaceConfig.tileId,
+          widthMm: w.surfaceConfig.dimensionsMm.width,
+          heightMm: w.surfaceConfig.dimensionsMm.height,
+          arrangement: w.surfaceConfig.arrangement,
+        })),
+      ]
+    : legacyScene
+      ? (Object.keys(legacyScene.surfaces) as SurfaceId[]).map((sid) => {
+          const sc = legacyScene.surfaces[sid];
+          return {
+            key: sid,
+            label: getSurfaceLabel(legacyScene.roomTemplateId, sid),
+            tileId: sc.tileId,
+            widthMm: sc.dimensionsMm.width,
+            heightMm: sc.dimensionsMm.height,
+            arrangement: sc.arrangement,
+          };
+        })
+      : [];
 
   return (
     <div className="min-h-screen bg-[#0d0e12] text-zinc-100">
@@ -98,12 +150,12 @@ export default function CustomerDesignPage({
             Nandi / Exclusive Varmora Tiles & Granite • Patna
           </div>
           <h1 className="text-base font-semibold">
-            {project.scene.name} — {room.name}
+            {projectName} — {roomSubtitle}
           </h1>
         </div>
         <a
           href={`https://wa.me/?text=${encodeURIComponent(
-            `Check out my Varmora 3D Tile Design (${project.scene.name}): ${
+            `Check out my Varmora 3D Tile Design (${projectName}): ${
               typeof window !== 'undefined' ? window.location.href : ''
             }`
           )}`}
@@ -139,27 +191,24 @@ export default function CustomerDesignPage({
               Selected Varmora Tiles
             </h2>
             <div className="space-y-2.5 text-xs">
-              {surfaceKeys.map((sid) => {
-                const sc = project.scene.surfaces[sid];
-                const tile = VARMORA_TILES.find((t) => t.id === sc.tileId);
+              {surfaceRows.map((row) => {
+                const tile = VARMORA_TILES.find((t) => t.id === row.tileId);
                 return (
                   <div
-                    key={sid}
+                    key={row.key}
                     className="flex items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2"
                   >
                     <div>
-                      <div className="font-medium text-zinc-200">
-                        {getSurfaceLabel(project.scene.roomTemplateId, sid)}
-                      </div>
+                      <div className="font-medium text-zinc-200">{row.label}</div>
                       <div className="text-[11px] text-zinc-400">
-                        {tile?.name ?? sc.tileId} ({tile?.code ?? 'Custom'})
+                        {tile?.name ?? row.tileId} ({tile?.code ?? 'Custom'})
                       </div>
                     </div>
                     <div className="text-right text-[11px] text-zinc-400">
                       <div>
-                        {sc.dimensionsMm.width}×{sc.dimensionsMm.height} mm
+                        {row.widthMm}×{row.heightMm} mm
                       </div>
-                      <div className="capitalize">{sc.arrangement}</div>
+                      <div className="capitalize">{row.arrangement}</div>
                     </div>
                   </div>
                 );

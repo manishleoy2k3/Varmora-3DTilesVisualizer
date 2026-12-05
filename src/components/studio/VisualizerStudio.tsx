@@ -25,6 +25,7 @@ import {
   RefreshCw,
   RotateCcw,
   Route,
+  Ruler,
   Save,
   Search,
   Share2,
@@ -41,7 +42,8 @@ import {
   getBathroomFurnitureForTemplate,
 } from '@/data/bathroomTemplates';
 import { getFurnitureForTemplate } from '@/data/bedroomLivingTemplates';
-import { ROOM_TEMPLATES, getRoomSurfaces, getRoomTemplateById } from '@/data/rooms';
+import { getEffectiveRoomDimensions, ROOM_TEMPLATES, getRoomSurfaces, getRoomTemplateById } from '@/data/rooms';
+import { CustomRoomModal } from './CustomRoomModal';
 import { FurniturePanel } from './FurniturePanel';
 import {
   createDefaultBathroomScene,
@@ -153,6 +155,7 @@ export function VisualizerStudio() {
   const [customTiles, setCustomTiles] = useState<TileProduct[]>([]);
   const [dimUnit, setDimUnit] = useState<DimensionUnit>('mm');
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [customRoomOpen, setCustomRoomOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [glCanvas, setGlCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -306,8 +309,8 @@ export function VisualizerStudio() {
     panoramaMeta !== null && panoramaMeta.version !== sceneVersion;
 
   const roomSurfaces = useMemo(
-    () => getRoomSurfaces(scene.roomTemplateId),
-    [scene.roomTemplateId]
+    () => getRoomSurfaces(scene.roomTemplateId, scene.customDimensions),
+    [scene.roomTemplateId, scene.customDimensions]
   );
 
   const allTiles = useMemo(
@@ -483,6 +486,7 @@ export function VisualizerStudio() {
               commitScene((prev) => ({
                 ...prev,
                 roomTemplateId: nextRoomId,
+                customDimensions: undefined,
                 furniture:
                   nextTmpl.category === 'bathroom' ||
                   nextTmpl.category === 'bedroom' ||
@@ -500,6 +504,20 @@ export function VisualizerStudio() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => setCustomRoomOpen(true)}
+            title="Build custom room from customer measurements"
+            className={`hidden md:inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+              scene.customDimensions
+                ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                : 'border-zinc-800 bg-zinc-900 text-zinc-200 hover:border-amber-500/50'
+            }`}
+          >
+            <Ruler className="h-3.5 w-3.5 text-amber-400" />
+            <span>Custom Size</span>
+          </button>
 
           {/* Undo / Redo */}
           <div className="hidden md:flex items-center rounded-md border border-zinc-800 bg-zinc-900/80 p-0.5">
@@ -1855,6 +1873,24 @@ export function VisualizerStudio() {
         onClose={() => setShareOpen(false)}
         scene={scene}
         panoramaUrl={panoramaUrl}
+      />
+
+      <CustomRoomModal
+        isOpen={customRoomOpen}
+        onClose={() => setCustomRoomOpen(false)}
+        currentRoomTemplateId={scene.roomTemplateId}
+        currentDimensions={getEffectiveRoomDimensions(scene)}
+        onApplyCustomRoom={({ roomName, roomTemplateId, dimensions, furniture }) => {
+          setSelectedAssetInstanceId(null);
+          commitScene((prev) => ({
+            ...prev,
+            name: roomName,
+            roomTemplateId,
+            customDimensions: dimensions,
+            furniture,
+            updatedAt: new Date().toISOString(),
+          }));
+        }}
       />
     </div>
   );

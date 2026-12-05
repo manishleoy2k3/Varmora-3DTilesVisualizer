@@ -3,7 +3,7 @@
 import React from 'react';
 import * as THREE from 'three';
 import { getFurnitureForTemplate } from '@/data/bedroomLivingTemplates';
-import { getRoomTemplateById } from '@/data/rooms';
+import { getEffectiveRoomDimensions, getRoomTemplateById } from '@/data/rooms';
 import { SceneConfig, SurfaceId, TileProduct } from '@/types/scene';
 import { AssetModel } from './AssetModel';
 import { BathroomRoom } from './BathroomRoom';
@@ -364,9 +364,9 @@ export function RoomScene({
     );
   }
 
-  const { width: W, depth: D, height: H } = template.dimensionsM;
+  const { width: W, depth: D, height: H } = getEffectiveRoomDimensions(scene);
   const featureSurface = template.surfaces.find((s) => s.id === 'shower_wall');
-  const featureWidth = featureSurface?.widthM ?? 2.2;
+  const featureWidth = Math.min(featureSurface?.widthM ?? 2.2, W * 0.45);
   const featureX = scene.roomTemplateId === 'minimalist-spa-bathroom' ? -0.75 : 0;
 
   const isLuxuryGLBRoom = template.category === 'bedroom' || template.category === 'living';

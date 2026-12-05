@@ -1,4 +1,4 @@
-import { SurfaceDefinition, SurfaceId } from '@/types/scene';
+import { SceneConfig, SurfaceDefinition, SurfaceId } from '@/types/scene';
 
 export type RoomCategory =
   | 'bathroom'
@@ -352,8 +352,22 @@ export function getRoomTemplateById(id: string): RoomTemplateDefinition {
   return ROOM_TEMPLATES.find((r) => r.id === id) ?? ROOM_TEMPLATES[0];
 }
 
-export function getRoomSurfaces(roomTemplateId: string): SurfaceDefinition[] {
-  return getRoomTemplateById(roomTemplateId).surfaces;
+export function getEffectiveRoomDimensions(scene: Pick<SceneConfig, 'roomTemplateId' | 'customDimensions'>) {
+  const tmpl = getRoomTemplateById(scene.roomTemplateId);
+  return scene.customDimensions ?? tmpl.dimensionsM;
+}
+
+export function getRoomSurfaces(roomTemplateId: string, customDimensions?: SceneConfig['customDimensions']): SurfaceDefinition[] {
+  const base = getRoomTemplateById(roomTemplateId).surfaces;
+  if (!customDimensions) return base;
+  const { width: W, depth: D, height: H } = customDimensions;
+  return base.map((s) => {
+    if (s.id === 'floor') return { ...s, widthM: W, heightM: D };
+    if (s.id === 'back_wall' || s.id === 'front_wall') return { ...s, widthM: W, heightM: H };
+    if (s.id === 'left_wall' || s.id === 'right_wall') return { ...s, widthM: D, heightM: H };
+    if (s.id === 'shower_wall') return { ...s, widthM: Math.min(s.widthM, W * 0.42), heightM: H };
+    return s;
+  });
 }
 
 export function getSurfaceLabel(roomTemplateId: string, surfaceId: SurfaceId): string {
