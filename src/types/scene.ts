@@ -169,7 +169,7 @@ export interface SceneConfig {
   updatedAt: string;
 }
 
-export type ViewMode = '360' | 'editor';
+export type ViewMode = 'explore' | '360' | 'walkthrough';
 
 export interface PanoramaMetadata {
   version: number;

@@ -4,39 +4,45 @@ import React from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { RoomScene } from './RoomScene';
-import { SceneRig } from './SceneRig';
 import { getAmbiancePresetById } from '@/data/ambiances';
-import { CameraPreset, SceneConfig, SurfaceId, TileProduct } from '@/types/scene';
+import {
+  CameraManager,
+  CameraManagerProps,
+} from '@/components/visualization/camera/CameraManager';
+import { SceneConfig, SurfaceId, TileProduct, ViewMode } from '@/types/scene';
 
-interface BathroomCanvasProps {
+export interface BathroomCanvasProps
+  extends Omit<CameraManagerProps, 'roomTemplateId' | 'lighting'> {
   scene: SceneConfig;
-  selectedSurface: SurfaceId;
+  viewMode: ViewMode;
+  selectedSurface: SurfaceId | null;
   onSelectSurface: (surfaceId: SurfaceId) => void;
-  cameraPreset: CameraPreset;
-  cameraTrigger: number;
   customTiles?: TileProduct[];
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }
 
 export function BathroomCanvas({
   scene,
+  viewMode,
   selectedSurface,
   onSelectSurface,
-  cameraPreset,
-  cameraTrigger,
   customTiles,
   onCanvasReady,
+  ...cameraProps
 }: BathroomCanvasProps) {
   const bgHex = scene.lighting.ambianceId
     ? getAmbiancePresetById(scene.lighting.ambianceId).backgroundHex
     : '#16171a';
 
   return (
-    <div className="relative h-full w-full" style={{ backgroundColor: bgHex }}>
+    <div
+      className="relative h-full w-full select-none"
+      style={{ backgroundColor: bgHex, touchAction: 'none' }}
+    >
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: [2.6, 2.25, 2.75], fov: 46, near: 0.1, far: 50 }}
+        camera={{ position: [0.25, 1.65, 0.35], fov: 70, near: 0.08, far: 50 }}
         gl={{
           antialias: true,
           preserveDrawingBuffer: true,
@@ -48,15 +54,16 @@ export function BathroomCanvas({
         }}
       >
         <color attach="background" args={[bgHex]} />
-        <SceneRig
-          cameraPreset={cameraPreset}
-          cameraTrigger={cameraTrigger}
+        <CameraManager
+          viewMode={viewMode}
+          roomTemplateId={scene.roomTemplateId}
           lighting={scene.lighting}
+          {...cameraProps}
         />
         <RoomScene
           scene={scene}
-          selectedSurface={selectedSurface}
-          onSelectSurface={onSelectSurface}
+          selectedSurface={viewMode === 'explore' ? selectedSurface : null}
+          onSelectSurface={viewMode === 'explore' ? onSelectSurface : undefined}
           customTiles={customTiles}
         />
       </Canvas>

@@ -777,7 +777,7 @@ export function Immersive360Viewer({
 
       {/* Subtle 360° Interaction Hint (Bottom Center) */}
       <div className="pointer-events-none absolute bottom-3.5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/10 bg-zinc-950/75 px-3 py-1 text-[11px] text-zinc-300 backdrop-blur-md">
-        Drag to look 360° (Left / Right / Up / Down) · Scroll to zoom · Switch to <span className="text-amber-300 font-medium">3D Editor</span> for full 3D orbit
+        Drag to look 360° (Left / Right / Up / Down) · Scroll to zoom · Switch to <span className="text-amber-300 font-medium">3D Explore</span> to walk inside
       </div>
 
       {/* Optional Status Badge (Top-Right) */}
@@ -811,7 +811,7 @@ export function Immersive360Viewer({
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
-            {motionEnabled ? 'Disable Motion' : 'Enable Motion View'}
+            {motionEnabled ? 'Disable Motion' : 'ENABLE 360° MOTION VIEW'}
           </button>
         </div>
       )}

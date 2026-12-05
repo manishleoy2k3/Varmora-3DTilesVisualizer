@@ -4,17 +4,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic';
 import {
   AlertCircle,
-  Box,
   Camera,
   Check,
+  Compass,
   Eye,
   Film,
+  Footprints,
   Grid3X3,
   Layers,
   Loader2,
+  Maximize2,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  Presentation,
   Redo2,
   RefreshCw,
   RotateCcw,
+  Route,
   Save,
   Search,
   Share2,
@@ -23,6 +31,7 @@ import {
   Sun,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react';
 import { AMBIANCE_PRESETS } from '@/data/ambiances';
 import { ROOM_TEMPLATES, getRoomSurfaces } from '@/data/rooms';
@@ -48,8 +57,11 @@ import {
 import { ShareDesignModal } from './ShareDesignModal';
 import { TileUploadModal } from './TileUploadModal';
 import { VideoStudioPanel } from './VideoStudioPanel';
+import { MobileNavigationInput } from '@/components/visualization/camera/FirstPersonController';
+import { getRoomViewpoints } from '@/components/visualization/camera/RoomCollision';
+import { MobileNavigationControls } from '@/components/visualization/controls/MobileNavigationControls';
+import { WalkthroughKeyframe } from '@/components/visualization/walkthrough/WalkthroughSequence';
 import {
-  CameraPreset,
   DimensionUnit,
   LightingPreset,
   PanoramaMetadata,
@@ -119,14 +131,6 @@ const ARRANGEMENT_OPTIONS: { value: TileArrangement; label: string }[] = [
   { value: 'bookmatch', label: 'Bookmatch' },
 ];
 
-const CAMERA_OPTIONS: { value: CameraPreset; label: string }[] = [
-  { value: 'overview', label: 'Overview' },
-  { value: 'front', label: 'Front' },
-  { value: 'top', label: 'Top' },
-  { value: 'closeup_floor', label: 'Floor' },
-  { value: 'closeup_wall', label: 'Wall' },
-];
-
 const LIGHTING_OPTIONS: { value: LightingPreset; label: string }[] = [
   { value: 'daylight', label: 'Daylight' },
   { value: 'warm', label: 'Warm' },
@@ -145,14 +149,82 @@ export function VisualizerStudio() {
   const [shareOpen, setShareOpen] = useState(false);
   const [glCanvas, setGlCanvas] = useState<HTMLCanvasElement | null>(null);
 
-  const [viewMode, setViewMode] = useState<ViewMode>('360');
+  const [viewMode, setViewMode] = useState<ViewMode>('explore');
+  const [presentationMode, setPresentationMode] = useState(false);
   const [selectedSurface, setSelectedSurface] = useState<SurfaceId>('floor');
-  const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
-  const [cameraTrigger, setCameraTrigger] = useState(0);
   const [activeTab, setActiveTab] = useState<'tiles' | 'layout' | 'material'>('tiles');
   const [searchQuery, setSearchQuery] = useState('');
   const [collectionFilter, setCollectionFilter] = useState<string>('all');
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+
+  // Mode 1: First-Person Explore state
+  const [exploreFov, setExploreFov] = useState<number>(70);
+  const [isPointerLocked, setIsPointerLocked] = useState(false);
+  const [lockRequestTrigger, setLockRequestTrigger] = useState(0);
+  const [unlockRequestTrigger, setUnlockRequestTrigger] = useState(0);
+  const [exploreResetTrigger, setExploreResetTrigger] = useState(0);
+  const [tapMoveTarget, setTapMoveTarget] = useState<[number, number, number] | null>(null);
+  const [gyroEnabled, setGyroEnabled] = useState(false);
+  const mobileInputRef = useRef<MobileNavigationInput>({
+    moveX: 0,
+    moveY: 0,
+    lookDeltaX: 0,
+    lookDeltaY: 0,
+    fovDelta: 0,
+  });
+
+  // Mode 2: Immersive 360° state (Live 3D Viewpoints + optional Equirectangular Panorama)
+  const [usePanoramaSphere, setUsePanoramaSphere] = useState(false);
+  const [activeViewpointId, setActiveViewpointId] = useState<string>('center');
+  const [fov360, setFov360] = useState<number>(75);
+  const [reset360Trigger, setReset360Trigger] = useState(0);
+  const viewportContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Mode 3: Cinematic Walkthrough state
+  const [walkthroughPlaying, setWalkthroughPlaying] = useState(true);
+  const [walkthroughDuration, setWalkthroughDuration] = useState<number>(15);
+  const [walkthroughRestartTrigger, setWalkthroughRestartTrigger] = useState(0);
+  const [showWalkthroughPath, setShowWalkthroughPath] = useState(false);
+  const [walkthroughProgress, setWalkthroughProgress] = useState(0);
+  const [activeShot, setActiveShot] = useState<WalkthroughKeyframe | null>(null);
+
+  const roomViewpoints = useMemo(
+    () => getRoomViewpoints(scene.roomTemplateId),
+    [scene.roomTemplateId]
+  );
+
+  const handleToggleGyro = async () => {
+    if (gyroEnabled) {
+      setGyroEnabled(false);
+      return;
+    }
+    try {
+      const DevOrient = window.DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (typeof DevOrient?.requestPermission === 'function') {
+        const perm = await DevOrient.requestPermission();
+        if (perm !== 'granted') return;
+      }
+      setGyroEnabled(true);
+    } catch {
+      // ignore if unsupported
+    }
+  };
+
+  const handleToggleFullscreen = async () => {
+    const el = viewportContainerRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await el.requestFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   // Panorama generation & version synchronization state
   const [sceneVersion, setSceneVersion] = useState<number>(1);
@@ -360,8 +432,8 @@ export function VisualizerStudio() {
     } catch {
       // ignore
     }
-    setCameraPreset('overview');
-    setCameraTrigger((c) => c + 1);
+    setExploreResetTrigger((t) => t + 1);
+    setReset360Trigger((t) => t + 1);
     startPanoramaGeneration(nextVersion);
     setSaveNotice('Reset to default');
     setTimeout(() => setSaveNotice(null), 2000);
@@ -434,7 +506,7 @@ export function VisualizerStudio() {
             </button>
           </div>
 
-          {/* Dual View Mode Switch: 360° View (Default) | 3D Editor */}
+          {/* 3-Mode Selector: 3D EXPLORE | 360° VIEW | WALKTHROUGH */}
           <div
             role="group"
             aria-label="View mode"
@@ -442,29 +514,62 @@ export function VisualizerStudio() {
           >
             <button
               type="button"
+              onClick={() => {
+                setViewMode('explore');
+                setUsePanoramaSphere(false);
+              }}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide transition cursor-pointer ${
+                viewMode === 'explore'
+                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
+                  : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              <Footprints className="h-3.5 w-3.5" />
+              3D EXPLORE
+            </button>
+            <button
+              type="button"
               onClick={() => setViewMode('360')}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide transition cursor-pointer ${
                 viewMode === '360'
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-zinc-300 hover:text-white'
               }`}
             >
               <Eye className="h-3.5 w-3.5" />
-              360° View
+              360° VIEW
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('editor')}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
-                viewMode === 'editor'
-                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
+              onClick={() => {
+                setViewMode('walkthrough');
+                setUsePanoramaSphere(false);
+                setWalkthroughPlaying(true);
+              }}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold tracking-wide transition cursor-pointer ${
+                viewMode === 'walkthrough'
+                  ? 'bg-emerald-500 text-zinc-950 shadow-sm'
                   : 'text-zinc-300 hover:text-white'
               }`}
             >
-              <Box className="h-3.5 w-3.5" />
-              3D Editor
+              <Route className="h-3.5 w-3.5" />
+              WALKTHROUGH
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setPresentationMode((p) => !p)}
+            title="Toggle Customer Presentation Mode"
+            className={`hidden sm:flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+              presentationMode
+                ? 'border-amber-500/60 bg-amber-500/20 text-amber-200'
+                : 'border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700'
+            }`}
+          >
+            <Presentation className="h-3.5 w-3.5" />
+            <span className="hidden xl:inline">Present</span>
+          </button>
 
           {/* Panorama Resolution Selector */}
           <select
@@ -562,8 +667,11 @@ export function VisualizerStudio() {
       {/* ==================== MAIN WORKSPACE ==================== */}
       <div className="relative flex flex-1 overflow-hidden">
         {/* VIEWPORT */}
-        <main className="relative flex-1 overflow-hidden p-2 sm:p-3 bg-[#111214]">
-          {viewMode === '360' ? (
+        <main
+          ref={viewportContainerRef}
+          className="relative flex-1 overflow-hidden p-2 sm:p-3 bg-[#111214]"
+        >
+          {viewMode === '360' && usePanoramaSphere ? (
             <div className="relative h-full w-full">
               <Immersive360Viewer
                 panoramaUrl={panoramaUrl}
@@ -618,32 +726,255 @@ export function VisualizerStudio() {
             <div className="relative h-full w-full overflow-hidden rounded-xl border border-zinc-800">
               <BathroomCanvas
                 scene={scene}
+                viewMode={viewMode}
                 selectedSurface={selectedSurface}
                 onSelectSurface={setSelectedSurface}
-                cameraPreset={cameraPreset}
-                cameraTrigger={cameraTrigger}
                 customTiles={customTiles}
                 onCanvasReady={setGlCanvas}
+                exploreFov={exploreFov}
+                onExploreFovChange={setExploreFov}
+                isPointerLocked={isPointerLocked}
+                onPointerLockChange={setIsPointerLocked}
+                lockRequestTrigger={lockRequestTrigger}
+                unlockRequestTrigger={unlockRequestTrigger}
+                exploreResetTrigger={exploreResetTrigger}
+                tapMoveTarget={tapMoveTarget}
+                onTapMoveComplete={() => setTapMoveTarget(null)}
+                mobileInputRef={mobileInputRef}
+                gyroEnabled={gyroEnabled}
+                activeViewpointId={activeViewpointId}
+                fov360={fov360}
+                onFov360Change={setFov360}
+                reset360Trigger={reset360Trigger}
+                walkthroughPlaying={walkthroughPlaying}
+                walkthroughDuration={walkthroughDuration}
+                walkthroughRestartTrigger={walkthroughRestartTrigger}
+                showWalkthroughPath={showWalkthroughPath}
+                onWalkthroughProgress={(p, shot) => {
+                  setWalkthroughProgress(p);
+                  setActiveShot(shot);
+                }}
+                onWalkthroughComplete={() => setWalkthroughPlaying(false)}
               />
 
-              {isPanoramaOutdated && (
-                <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2 rounded-lg border border-blue-500/40 bg-zinc-950/88 px-3 py-1.5 text-xs text-blue-200 backdrop-blur-md shadow-xl">
-                  <span>360° preview outdated</span>
-                  <button
-                    type="button"
-                    disabled={isGeneratingPano}
-                    onClick={() => startPanoramaGeneration(sceneVersion)}
-                    className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-500 cursor-pointer"
-                  >
-                    {isGeneratingPano ? `${panoProgress}%` : 'Refresh 360°'}
-                  </button>
+              {/* ==================== MODE 1: 3D EXPLORE OVERLAYS ==================== */}
+              {viewMode === 'explore' && (
+                <>
+                  {/* Click-to-explore prompt when not pointer-locked */}
+                  {!isPointerLocked && (
+                    <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 flex flex-col items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setLockRequestTrigger((t) => t + 1)}
+                        className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-400/50 bg-zinc-950/88 px-4 py-2 text-xs font-semibold tracking-wide text-amber-200 backdrop-blur-md shadow-2xl transition hover:bg-amber-500 hover:text-zinc-950 cursor-pointer"
+                      >
+                        <Footprints className="h-3.5 w-3.5" />
+                        CLICK TO EXPLORE IN 3D
+                      </button>
+                      <span className="hidden md:inline-block rounded-full bg-zinc-950/75 px-3 py-0.5 text-[10px] text-zinc-300 backdrop-blur-sm">
+                        Or click &amp; drag to look around · WASD / Arrows to walk · Scroll to zoom FOV ({exploreFov}°)
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Active pointer-lock HUD & Exit Explore button */}
+                  {isPointerLocked && (
+                    <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2 flex items-center gap-3 rounded-full border border-emerald-500/40 bg-zinc-950/85 px-4 py-1.5 text-xs text-zinc-100 backdrop-blur-md shadow-2xl">
+                      <span className="text-[11px] text-emerald-300 font-medium">
+                        MOUSE: Look · WASD: Walk · SHIFT: Slow · ESC: Exit
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setUnlockRequestTrigger((t) => t + 1)}
+                        className="pointer-events-auto flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-zinc-700 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                        Exit Explore
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Compact desktop instruction panel (bottom-left) */}
+                  {!presentationMode && (
+                    <div className="pointer-events-none hidden md:block absolute bottom-16 left-4 z-10 rounded-xl border border-zinc-800/80 bg-zinc-950/80 px-3 py-2 text-[10px] text-zinc-300 backdrop-blur-md shadow-lg">
+                      <div className="font-semibold text-amber-300 mb-0.5">3D EXPLORE CONTROLS</div>
+                      <div><span className="text-zinc-100 font-medium">MOUSE:</span> Move or drag to look around</div>
+                      <div><span className="text-zinc-100 font-medium">KEYBOARD:</span> WASD / Arrows to walk</div>
+                      <div><span className="text-zinc-100 font-medium">ESC:</span> Exit exploration</div>
+                    </div>
+                  )}
+
+                  {/* Mobile dual-joystick & touch-look controls */}
+                  <MobileNavigationControls
+                    mobileInputRef={mobileInputRef}
+                    gyroEnabled={gyroEnabled}
+                    onToggleGyro={handleToggleGyro}
+                    visible
+                  />
+                </>
+              )}
+
+              {/* ==================== MODE 2: LIVE 360° VIEW OVERLAYS ==================== */}
+              {viewMode === '360' && !usePanoramaSphere && (
+                <>
+                  {/* Viewpoint Selector (Top Center) */}
+                  <div className="pointer-events-auto absolute top-4 left-1/2 z-20 -translate-x-1/2 flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-zinc-800/90 bg-zinc-950/88 px-2.5 py-1.5 backdrop-blur-md shadow-2xl max-w-[92%]">
+                    {roomViewpoints.map((vp) => (
+                      <button
+                        key={vp.id}
+                        type="button"
+                        onClick={() => setActiveViewpointId(vp.id)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                          activeViewpointId === vp.id
+                            ? 'bg-blue-600 text-white shadow'
+                            : 'text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        {vp.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setUsePanoramaSphere(true)}
+                      className="rounded-lg border border-blue-500/40 bg-blue-500/15 px-2.5 py-1 text-[11px] font-medium text-blue-200 hover:bg-blue-500/25 cursor-pointer"
+                    >
+                      Panorama Sphere
+                    </button>
+                  </div>
+
+                  {/* 360° Toolbar (Top Right) */}
+                  <div className="pointer-events-auto absolute top-4 right-4 z-20 flex items-center gap-1 rounded-xl border border-zinc-800/90 bg-zinc-950/88 p-1 backdrop-blur-md shadow-xl">
+                    <button
+                      type="button"
+                      title="Zoom in"
+                      onClick={() => setFov360((f) => Math.max(35, f - 10))}
+                      className="rounded-lg p-1.5 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Zoom out"
+                      onClick={() => setFov360((f) => Math.min(100, f + 10))}
+                      className="rounded-lg p-1.5 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Reset orientation"
+                      onClick={() => {
+                        setFov360(75);
+                        setReset360Trigger((t) => t + 1);
+                      }}
+                      className="rounded-lg p-1.5 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Fullscreen"
+                      onClick={handleToggleFullscreen}
+                      className="rounded-lg p-1.5 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleGyro}
+                      className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                        gyroEnabled
+                          ? 'bg-blue-600 text-white'
+                          : 'text-zinc-200 hover:bg-zinc-800'
+                      }`}
+                    >
+                      <Compass className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">
+                        {gyroEnabled ? 'Motion On' : 'ENABLE 360° MOTION VIEW'}
+                      </span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* ==================== MODE 3: CINEMATIC WALKTHROUGH OVERLAYS ==================== */}
+              {viewMode === 'walkthrough' && (
+                <div className="pointer-events-auto absolute top-4 left-1/2 z-20 -translate-x-1/2 flex flex-col items-center gap-2 w-[92%] max-w-xl">
+                  <div className="flex w-full items-center justify-between gap-3 rounded-xl border border-zinc-800/90 bg-zinc-950/88 px-3.5 py-2 backdrop-blur-md shadow-2xl">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                        {activeShot
+                          ? `Shot ${activeShot.shotNumber} of 8 · ${activeShot.title}`
+                          : 'Cinematic Walkthrough'}
+                      </div>
+                      <div className="truncate text-xs text-zinc-300">
+                        {activeShot?.subtitle ?? 'Spline camera tour through the room'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowWalkthroughPath((s) => !s)}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                          showWalkthroughPath
+                            ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        Preview Path
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWalkthroughPlaying((p) => !p)}
+                        className="flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                      >
+                        {walkthroughPlaying ? (
+                          <>
+                            <Pause className="h-3.5 w-3.5" />
+                            Pause
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-3.5 w-3.5" />
+                            Start
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWalkthroughRestartTrigger((t) => t + 1);
+                          setWalkthroughPlaying(true);
+                        }}
+                        title="Restart walkthrough"
+                        className="rounded-lg border border-zinc-700 bg-zinc-900 p-1.5 text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVideoOpen(true)}
+                        className="flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        Generate Video
+                      </button>
+                    </div>
+                  </div>
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800/90">
+                    <div
+                      className="h-full bg-emerald-500 transition-all duration-150"
+                      style={{ width: `${Math.round(walkthroughProgress * 100)}%` }}
+                    />
+                  </div>
                 </div>
               )}
 
-              {/* FLOATING SURFACE SELECTOR (TOP LEFT) */}
+              {/* FLOATING SURFACE SELECTOR (TOP LEFT) - shown in explore mode when not locked or presenting */}
+              {viewMode === 'explore' && !isPointerLocked && !presentationMode && (
               <aside
                 aria-label="Room Surfaces"
-                className="pointer-events-auto absolute top-4 left-4 z-10 w-56 rounded-xl border border-zinc-800/90 bg-[#151619]/88 p-2.5 backdrop-blur-md shadow-2xl"
+                className="pointer-events-auto hidden md:block absolute top-4 left-4 z-10 w-56 rounded-xl border border-zinc-800/90 bg-[#151619]/88 p-2.5 backdrop-blur-md shadow-2xl"
               >
                 <div className="mb-2 flex items-center justify-between px-1">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
@@ -683,29 +1014,34 @@ export function VisualizerStudio() {
                   })}
                 </div>
               </aside>
+              )}
 
               {/* FLOATING CAMERA & LIGHTING DOCK (BOTTOM CENTER) */}
-              <div className="pointer-events-auto absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800/90 bg-[#151619]/90 px-3 py-2 backdrop-blur-md shadow-2xl max-w-[95%]">
-                <div className="flex items-center gap-1 pr-2 border-r border-zinc-800">
-                  <Camera className="h-3.5 w-3.5 text-zinc-400 mr-1" />
-                  {CAMERA_OPTIONS.map((cam) => (
+              {!isPointerLocked && !presentationMode && (
+              <div className="pointer-events-auto hidden md:flex absolute bottom-4 left-1/2 z-10 -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800/90 bg-[#151619]/90 px-3 py-2 backdrop-blur-md shadow-2xl max-w-[95%]">
+                {viewMode === 'explore' && (
+                  <div className="flex items-center gap-2 pr-2 border-r border-zinc-800 text-[11px] text-zinc-300">
+                    <Camera className="h-3.5 w-3.5 text-zinc-400" />
+                    <span>FOV {exploreFov}°</span>
+                    <input
+                      type="range"
+                      aria-label="Field of View"
+                      min={55}
+                      max={90}
+                      step={1}
+                      value={exploreFov}
+                      onChange={(e) => setExploreFov(Number(e.target.value))}
+                      className="w-16 accent-amber-400 cursor-pointer"
+                    />
                     <button
-                      key={cam.value}
                       type="button"
-                      onClick={() => {
-                        setCameraPreset(cam.value);
-                        setCameraTrigger((c) => c + 1);
-                      }}
-                      className={`rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
-                        cameraPreset === cam.value
-                          ? 'bg-zinc-100 text-zinc-950'
-                          : 'text-zinc-300 hover:bg-zinc-800'
-                      }`}
+                      onClick={() => setExploreResetTrigger((t) => t + 1)}
+                      className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-zinc-800 cursor-pointer"
                     >
-                      {cam.label}
+                      Reset Pos
                     </button>
-                  ))}
-                </div>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-1.5">
                   <Sun className="h-3.5 w-3.5 text-amber-400" />
@@ -772,6 +1108,7 @@ export function VisualizerStudio() {
                   />
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -807,9 +1144,9 @@ export function VisualizerStudio() {
           )}
         </main>
 
-        {/* ==================== RIGHT PRODUCT & MATERIAL INSPECTOR (3D EDITOR MODE) ==================== */}
-        {viewMode === 'editor' && (
-          <aside className="flex w-[340px] lg:w-[390px] shrink-0 flex-col border-l border-zinc-800/80 bg-[#151619]">
+        {/* ==================== RIGHT PRODUCT & MATERIAL INSPECTOR (3D EXPLORE MODE) ==================== */}
+        {viewMode === 'explore' && !presentationMode && !isPointerLocked && (
+          <aside className="hidden lg:flex w-[340px] lg:w-[390px] shrink-0 flex-col border-l border-zinc-800/80 bg-[#151619]">
           {/* Active Surface Summary */}
           <div className="border-b border-zinc-800/80 p-4">
             <div className="flex items-center justify-between">
@@ -1396,11 +1733,15 @@ export function VisualizerStudio() {
         onClose={() => setVideoOpen(false)}
         scene={scene}
         glCanvas={glCanvas}
-        onSelectCameraPreset={(preset) => {
-          setCameraPreset(preset);
-          setCameraTrigger((c) => c + 1);
+        onStartWalkthrough={(dur) => {
+          setWalkthroughDuration(dur);
+          setWalkthroughRestartTrigger((t) => t + 1);
+          setWalkthroughPlaying(true);
         }}
-        onSwitchToEditor={() => setViewMode('editor')}
+        onSwitchToWalkthrough={() => {
+          setViewMode('walkthrough');
+          setUsePanoramaSphere(false);
+        }}
       />
 
       <ShareDesignModal

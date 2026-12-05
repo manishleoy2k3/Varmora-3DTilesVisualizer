@@ -1,39 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Download, Film, Loader2, Play, Server, X } from 'lucide-react';
-import { CameraPreset, SceneConfig } from '@/types/scene';
+import React, { useMemo, useState } from 'react';
+import { Download, Film, Loader2, Play, Server, Share2, X } from 'lucide-react';
+import { buildWalkthroughSequence } from '@/components/visualization/walkthrough/WalkthroughSequence';
+import { SceneConfig } from '@/types/scene';
 
 interface VideoStudioPanelProps {
   isOpen: boolean;
   onClose: () => void;
   scene: SceneConfig;
   glCanvas: HTMLCanvasElement | null;
-  onSelectCameraPreset: (preset: CameraPreset) => void;
-  onSwitchToEditor: () => void;
+  onStartWalkthrough: (durationSeconds: number) => void;
+  onSwitchToWalkthrough: () => void;
 }
 
 type AspectMode = '16:9' | '9:16';
+type VideoOutputType = 'standard' | '360_equirect';
 type VideoDuration = 15 | 30 | 60;
 type VideoResolution = '1080p' | '4k';
-
-const WALKTHROUGH_SEQUENCE: { preset: CameraPreset; label: string }[] = [
-  { preset: 'front', label: 'Room Entrance' },
-  { preset: 'overview', label: 'Full Room Overview' },
-  { preset: 'closeup_floor', label: 'Floor Close-up' },
-  { preset: 'closeup_wall', label: 'Feature Wall Reveal' },
-  { preset: 'overview', label: 'Final Wide-Angle Shot' },
-];
 
 export function VideoStudioPanel({
   isOpen,
   onClose,
   scene,
   glCanvas,
-  onSelectCameraPreset,
-  onSwitchToEditor,
+  onStartWalkthrough,
+  onSwitchToWalkthrough,
 }: VideoStudioPanelProps) {
   const [aspect, setAspect] = useState<AspectMode>('16:9');
+  const [outputType, setOutputType] = useState<VideoOutputType>('standard');
   const [duration, setDuration] = useState<VideoDuration>(15);
   const [resolution, setResolution] = useState<VideoResolution>('1080p');
   const [isRecording, setIsRecording] = useState(false);
@@ -42,13 +37,20 @@ export function VideoStudioPanel({
   const [recordedVideoUrl, setRecordedVideoUrl] = useState<string | null>(null);
   const [workerJobStatus, setWorkerJobStatus] = useState<string | null>(null);
 
+  const walkthroughShots = useMemo(
+    () => buildWalkthroughSequence(scene.roomTemplateId),
+    [scene.roomTemplateId]
+  );
+
   if (!isOpen) return null;
 
   const startBrowserWalkthrough = async () => {
-    onSwitchToEditor();
+    onSwitchToWalkthrough();
+    await new Promise((r) => setTimeout(r, 250));
+
     if (!glCanvas || typeof MediaRecorder === 'undefined') {
       setWorkerJobStatus(
-        'Browser MediaRecorder unavailable on this device. Switch to 3D Editor or queue a Cloud Blender Render.'
+        'Browser MediaRecorder unavailable on this device. Switch to Walkthrough Mode or queue a Cloud Blender Render.'
       );
       return;
     }
@@ -79,15 +81,13 @@ export function VideoStudioPanel({
     };
 
     recorder.start(250);
+    onStartWalkthrough(duration);
 
-    // Step through camera presets smoothly over a compact preview cycle
-    const stepDelayMs = Math.max(1200, Math.round((duration * 1000) / WALKTHROUGH_SEQUENCE.length / 2));
-    for (let i = 0; i < WALKTHROUGH_SEQUENCE.length; i++) {
-      const step = WALKTHROUGH_SEQUENCE[i];
-      setCurrentStepLabel(step.label);
-      setProgress(Math.round(((i + 1) / WALKTHROUGH_SEQUENCE.length) * 90));
-      onSelectCameraPreset(step.preset);
-      await new Promise((r) => setTimeout(r, stepDelayMs));
+    const stepMs = Math.round((duration * 1000) / walkthroughShots.length);
+    for (let i = 0; i < walkthroughShots.length; i++) {
+      setCurrentStepLabel(`Shot ${walkthroughShots[i].shotNumber}: ${walkthroughShots[i].title}`);
+      setProgress(Math.round(((i + 1) / walkthroughShots.length) * 95));
+      await new Promise((r) => setTimeout(r, stepMs));
     }
 
     recorder.stop();
@@ -101,20 +101,30 @@ export function VideoStudioPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           projectId: scene.id,
-          type: 'video_walkthrough',
+          type: outputType === '360_equirect' ? 'video_360_walkthrough' : 'video_walkthrough',
           aspect,
           durationSeconds: duration,
           resolution,
+          walkthroughShots,
           sceneConfig: scene,
         }),
       });
       const data = await res.json();
       setWorkerJobStatus(
-        `Job ${data.jobId ?? 'queued'} (${data.status ?? 'queued'}) — ${aspect} ${resolution} H.264 MP4 (${duration}s). Requires headless Blender/FFmpeg worker running.`
+        `Job ${data.jobId ?? 'queued'} (${data.status ?? 'queued'}) — ${
+          outputType === '360_equirect' ? '360° Equirectangular' : `${aspect} Standard`
+        } ${resolution} H.264 MP4 (${duration}s).`
       );
     } catch {
       setWorkerJobStatus('Render job saved locally. Connect Blender worker to process MP4.');
     }
+  };
+
+  const handleShareWhatsApp = () => {
+    const text = encodeURIComponent(
+      `Check out this Varmora 3D Room Walkthrough (${scene.name})!`
+    );
+    window.open(`https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -126,7 +136,7 @@ export function VideoStudioPanel({
             <div>
               <h2 className="text-base font-semibold">Varmora Video Studio</h2>
               <p className="text-xs text-zinc-400">
-                Cinematic camera walkthroughs from your live 3D room & canonical scene.
+                8-shot spline cinematic walkthroughs from your live 3D room & tile design.
               </p>
             </div>
           </div>
@@ -140,10 +150,30 @@ export function VideoStudioPanel({
         </div>
 
         <div className="space-y-4 p-5 text-xs">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div>
+              <span className="mb-1 block text-zinc-400">Video Format</span>
+              <div className="grid grid-cols-2 gap-1">
+                {(['standard', '360_equirect'] as VideoOutputType[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setOutputType(t)}
+                    className={`rounded-lg border px-1.5 py-1.5 text-[11px] font-medium ${
+                      outputType === t
+                        ? 'border-[#d4a359] bg-[#d4a359]/15 text-[#f0c783]'
+                        : 'border-white/10 bg-white/5 text-zinc-300'
+                    }`}
+                  >
+                    {t === 'standard' ? 'Cinematic' : '360°'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div>
               <span className="mb-1 block text-zinc-400">Aspect Ratio</span>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1">
                 {(['16:9', '9:16'] as AspectMode[]).map((a) => (
                   <button
                     key={a}
@@ -169,7 +199,7 @@ export function VideoStudioPanel({
                     key={d}
                     type="button"
                     onClick={() => setDuration(d)}
-                    className={`rounded-lg border px-2 py-1.5 font-medium ${
+                    className={`rounded-lg border px-1.5 py-1.5 font-medium ${
                       duration === d
                         ? 'border-[#d4a359] bg-[#d4a359]/15 text-[#f0c783]'
                         : 'border-white/10 bg-white/5 text-zinc-300'
@@ -183,7 +213,7 @@ export function VideoStudioPanel({
 
             <div>
               <span className="mb-1 block text-zinc-400">Quality</span>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-2 gap-1">
                 {(['1080p', '4k'] as VideoResolution[]).map((q) => (
                   <button
                     key={q}
@@ -204,15 +234,15 @@ export function VideoStudioPanel({
 
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
             <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-              Camera Walkthrough Path
+              8-Shot Spline Walkthrough Path
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {WALKTHROUGH_SEQUENCE.map((step, i) => (
+              {walkthroughShots.map((shot) => (
                 <span
-                  key={i}
+                  key={shot.shotNumber}
                   className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-zinc-300"
                 >
-                  {i + 1}. {step.label}
+                  {shot.shotNumber}. {shot.title}
                 </span>
               ))}
             </div>
@@ -243,14 +273,24 @@ export function VideoStudioPanel({
                 controls
                 className="max-h-52 w-full rounded-lg bg-black"
               />
-              <a
-                href={recordedVideoUrl}
-                download={`varmora-walkthrough-${scene.roomTemplateId}.webm`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download Walkthrough Video (.webm)
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={recordedVideoUrl}
+                  download={`varmora-walkthrough-${scene.roomTemplateId}.webm`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-black hover:bg-emerald-400"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download Walkthrough
+                </a>
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/25"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share via WhatsApp
+                </button>
+              </div>
             </div>
           )}
 
@@ -268,7 +308,7 @@ export function VideoStudioPanel({
               className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 font-medium text-zinc-200 hover:bg-white/10 disabled:opacity-50"
             >
               <Server className="h-3.5 w-3.5 text-[#d4a359]" />
-              Queue Cloud 4K MP4 (Blender)
+              Render Cloud MP4 (Blender)
             </button>
             <button
               type="button"
@@ -281,7 +321,7 @@ export function VideoStudioPanel({
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              Record Live 3D Walkthrough
+              Record Live Walkthrough
             </button>
           </div>
         </div>
