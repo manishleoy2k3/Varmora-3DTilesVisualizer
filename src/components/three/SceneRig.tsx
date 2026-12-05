@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import { getAmbiancePresetById } from '@/data/ambiances';
 import { CameraPreset, LightingConfig } from '@/types/scene';
 
 interface SceneRigProps {
@@ -68,8 +69,12 @@ const LIGHTING_PROFILES = {
 };
 
 export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
-  const profile = LIGHTING_PROFILES[lighting.preset];
+  const ambiance = lighting.ambianceId ? getAmbiancePresetById(lighting.ambianceId) : null;
+  const profile = LIGHTING_PROFILES[ambiance ? ambiance.lightingPreset : lighting.preset];
   const mult = lighting.intensity;
+  const keyColor = ambiance ? ambiance.colorTempHex : profile.keyColor;
+  const ambientColor = ambiance ? ambiance.ambientHex : profile.ambientColor;
+  const sunPosition: [number, number, number] = ambiance ? ambiance.sunPosition : [-2.2, 3.4, 1.8];
 
   return (
     <>
@@ -79,7 +84,7 @@ export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
           <Lightformer
             form="rect"
             intensity={2.2 * mult}
-            color={profile.keyColor}
+            color={keyColor}
             scale={[6, 4, 1]}
             position={[0, 4, -2]}
           />
@@ -101,12 +106,12 @@ export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
         </group>
       </Environment>
 
-      <ambientLight color={profile.ambientColor} intensity={profile.ambientIntensity * mult} />
+      <ambientLight color={ambientColor} intensity={profile.ambientIntensity * mult} />
 
       {/* Main Window / Overhead Key Light */}
       <directionalLight
-        position={[-2.2, 3.4, 1.8]}
-        color={profile.keyColor}
+        position={sunPosition}
+        color={keyColor}
         intensity={profile.keyIntensity * mult}
         castShadow
         shadow-mapSize-width={1024}

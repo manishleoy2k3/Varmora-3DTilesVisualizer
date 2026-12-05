@@ -6,7 +6,7 @@ import { ThreeEvent } from '@react-three/fiber';
 import { VARMORA_TILES } from '@/data/tiles';
 import { generateTileTextures } from '@/lib/three/tileTextureGenerator';
 import { calculateUvTransform } from '@/lib/three/uvAndMaterial';
-import { SurfaceConfig, SurfaceId } from '@/types/scene';
+import { SurfaceConfig, SurfaceId, TileProduct } from '@/types/scene';
 
 interface TiledSurfaceProps {
   surfaceId: SurfaceId;
@@ -17,6 +17,7 @@ interface TiledSurfaceProps {
   config: SurfaceConfig;
   isSelected: boolean;
   onSelect?: (surfaceId: SurfaceId) => void;
+  customTiles?: TileProduct[];
 }
 
 export function TiledSurface({
@@ -28,13 +29,14 @@ export function TiledSurface({
   config,
   isSelected,
   onSelect,
+  customTiles,
 }: TiledSurfaceProps) {
   const [hovered, setHovered] = useState(false);
 
-  const tile = useMemo(
-    () => VARMORA_TILES.find((t) => t.id === config.tileId) ?? VARMORA_TILES[0],
-    [config.tileId]
-  );
+  const tile = useMemo(() => {
+    const pool = customTiles && customTiles.length > 0 ? [...customTiles, ...VARMORA_TILES] : VARMORA_TILES;
+    return pool.find((t) => t.id === config.tileId) ?? VARMORA_TILES[0];
+  }, [config.tileId, customTiles]);
 
   // Generate PBR textures when tile, dimensions, arrangement, or grout changes
   const textures = useMemo(() => {
@@ -42,13 +44,15 @@ export function TiledSurface({
       tile,
       config.dimensionsMm,
       config.arrangement,
-      config.grout
+      config.grout,
+      config.bookmatchMode ?? 'quad'
     );
   }, [
     tile,
     config.dimensionsMm,
     config.arrangement,
     config.grout,
+    config.bookmatchMode,
   ]);
 
   // Dispose old GPU textures when replaced or unmounted
@@ -58,18 +62,21 @@ export function TiledSurface({
     };
   }, [textures]);
 
-  // Apply real-world UV repeat and rotation
+  // Apply real-world UV repeat, offset, and rotation
   useEffect(() => {
     const uv = calculateUvTransform(
       widthM,
       heightM,
       config.dimensionsMm,
       config.rotationDeg,
-      config.arrangement
+      config.arrangement,
+      config.offsetX ?? 0,
+      config.offsetY ?? 0
     );
 
     const applyUv = (tex: THREE.Texture) => {
       tex.repeat.set(uv.repeatX, uv.repeatY);
+      tex.offset.set(uv.offsetX, uv.offsetY);
       tex.center.set(0.5, 0.5);
       tex.rotation = uv.rotationRad;
       tex.needsUpdate = true;
@@ -85,6 +92,8 @@ export function TiledSurface({
     config.dimensionsMm,
     config.rotationDeg,
     config.arrangement,
+    config.offsetX,
+    config.offsetY,
   ]);
 
   // Cursor feedback on hover

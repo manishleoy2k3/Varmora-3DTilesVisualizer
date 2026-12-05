@@ -103,3 +103,29 @@
 - `npx tsc --noEmit`: **Passed** (0 errors).
 - `npm test` (`vitest run`): **9/9 tests passed** (`uvAndMaterial.test.ts` + `panoramaGenerator.test.ts`).
 - `npm run build` (`next build`): **Passed** (0 errors, 0 warnings).
+
+---
+
+## Milestone: Phases 2–7 — Tile Customization, Multi-Room Engine, Ambiance Studio, Customer Upload, Video Studio & Instant Sharing
+
+**Status:** Implemented & Build/Test-Verified
+
+### Completed Features
+1. **Phase 2 — Tile Customization (`src/lib/three/uvAndMaterial.ts`, `src/lib/three/tileTextureGenerator.ts`, `src/components/studio/VisualizerStudio.tsx`)**
+   - Added `1200×1200 mm` standard dimension, custom dimension unit conversion (`mm`, `cm`, `in`, `ft`), `chevron` pattern, `bookmatchMode` (`quad`, `horizontal`, `vertical`), Undo/Redo history stack, and real-time Tile Cutting & Edge-Piece Simulation readout.
+2. **Phase 3 — Ambiance Engine & Multi-Room 3D Templates (`src/data/ambiances.ts`, `src/data/rooms.ts`, `src/components/three/RoomScene.tsx`)**
+   - Added 6 Ambiance Studio presets (Modern Bright Daylight, Luxury Hotel Warm, Golden Hour Sunset, Minimalist Soft Daylight, Scandinavian Nordic Cool, Evening Architectural) preserving all tile/grout assignments.
+   - Added 6 genuine 3D room templates: `Modern Luxury Bathroom`, `Minimalist Spa Bathroom`, `Modern Living Room`, `Modern Modular Kitchen`, `Master Bedroom Suite`, and `Commercial Hotel Lobby`.
+3. **Phase 4 — Customer Tile Upload & Python PDF Ingestion (`src/components/studio/TileUploadModal.tsx`, `services/ingestion/ingest_catalogue.py`)**
+   - In-browser photo & mobile camera (`capture="environment"`) tile upload with 90° rotation, zoom-crop, brightness/contrast controls, and instant 3D surface application.
+   - Python PyMuPDF + OpenCV + Pillow catalogue extraction & perceptual deduplication script (`ASSET_INGESTION.md`).
+4. **Phase 5 & 6 — Video Studio & Blender/FFmpeg Worker (`src/components/studio/VideoStudioPanel.tsx`, `services/render-worker/`)**
+   - Live 3D walkthrough recording (`MediaRecorder`) from the WebGL canvas + Cloud Blender Cycles & FFmpeg MP4 render job queueing (`RENDERING_PIPELINE.md`).
+5. **Phase 7 — Instant Customer Sharing & Supabase Schema (`src/components/studio/ShareDesignModal.tsx`, `src/app/design/[id]/page.tsx`, `supabase/migrations/001_initial_schema.sql`)**
+   - Public `/design/[id]` customer presentation page with Immersive 360° Viewer, tile breakdown, WhatsApp sharing, QR presentation, and Enquiry capture (`POST /api/enquiries`).
+   - Full Supabase PostgreSQL DDL migration (`DATABASE_SCHEMA.md`) and PWA manifest (`public/manifest.webmanifest`).
+
+### Tests Executed
+- `npm test` (`vitest run`): **12/12 tests passed**
+- `npx tsc --noEmit`: **Passed (0 errors)**
+- `npm run build` (`next build`): **Passed (0 errors)**

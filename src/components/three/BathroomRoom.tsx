@@ -3,18 +3,20 @@
 import React from 'react';
 import * as THREE from 'three';
 import { TiledSurface } from './TiledSurface';
-import { SceneConfig, SurfaceId } from '@/types/scene';
+import { SceneConfig, SurfaceId, TileProduct } from '@/types/scene';
 
 interface BathroomRoomProps {
   scene: SceneConfig;
   selectedSurface: SurfaceId | null;
   onSelectSurface?: (surfaceId: SurfaceId) => void;
+  customTiles?: TileProduct[];
 }
 
 export function BathroomRoom({
   scene,
   selectedSurface,
   onSelectSurface,
+  customTiles,
 }: BathroomRoomProps) {
   const W = 3.6;
   const D = 3.0;
@@ -32,6 +34,7 @@ export function BathroomRoom({
         config={scene.surfaces.floor}
         isSelected={selectedSurface === 'floor'}
         onSelect={onSelectSurface}
+        customTiles={customTiles}
       />
 
       <TiledSurface
@@ -43,6 +46,7 @@ export function BathroomRoom({
         config={scene.surfaces.back_wall}
         isSelected={selectedSurface === 'back_wall'}
         onSelect={onSelectSurface}
+        customTiles={customTiles}
       />
 
       {/* Dedicated Shower Wet-Zone Feature Wall */}
@@ -55,6 +59,7 @@ export function BathroomRoom({
         config={scene.surfaces.shower_wall}
         isSelected={selectedSurface === 'shower_wall'}
         onSelect={onSelectSurface}
+        customTiles={customTiles}
       />
 
       <TiledSurface
@@ -66,6 +71,7 @@ export function BathroomRoom({
         config={scene.surfaces.left_wall}
         isSelected={selectedSurface === 'left_wall'}
         onSelect={onSelectSurface}
+        customTiles={customTiles}
       />
 
       <TiledSurface
@@ -77,6 +83,7 @@ export function BathroomRoom({
         config={scene.surfaces.right_wall}
         isSelected={selectedSurface === 'right_wall'}
         onSelect={onSelectSurface}
+        customTiles={customTiles}
       />
 
       <TiledSurface
@@ -88,6 +95,7 @@ export function BathroomRoom({
         config={scene.surfaces.front_wall}
         isSelected={selectedSurface === 'front_wall'}
         onSelect={onSelectSurface}
+        customTiles={customTiles}
       />
 
       {/* Architectural Ceiling (FrontSide facing down, transparent from top-down view) */}

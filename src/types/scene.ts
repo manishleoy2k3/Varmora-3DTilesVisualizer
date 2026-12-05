@@ -6,6 +6,8 @@ export type SurfaceId =
   | 'front_wall'
   | 'shower_wall';
 
+export type DimensionUnit = 'mm' | 'cm' | 'in' | 'ft';
+
 export interface TileDimensionsMm {
   width: number;
   height: number;
@@ -17,7 +19,10 @@ export type TileArrangement =
   | 'staggered'
   | 'diagonal'
   | 'herringbone'
+  | 'chevron'
   | 'bookmatch';
+
+export type BookmatchMode = 'quad' | 'horizontal' | 'vertical';
 
 export type TileRotationDeg = 0 | 90 | 180 | 270;
 
@@ -52,14 +57,54 @@ export interface SurfaceConfig {
   grout: GroutSettings;
   finish: SurfaceFinish;
   material: MaterialOverrides;
+  offsetX?: number;
+  offsetY?: number;
+  bookmatchMode?: BookmatchMode;
 }
 
 export type LightingPreset = 'daylight' | 'warm' | 'cool' | 'evening';
 
+export type AmbianceStyle =
+  | 'modern'
+  | 'luxury'
+  | 'minimalist'
+  | 'scandinavian'
+  | 'industrial'
+  | 'traditional_indian';
+
+export type AmbianceMood =
+  | 'warm'
+  | 'cool'
+  | 'neutral'
+  | 'elegant'
+  | 'dramatic';
+
+export interface AmbiancePreset {
+  id: string;
+  name: string;
+  style: AmbianceStyle;
+  lightingPreset: LightingPreset;
+  mood: AmbianceMood;
+  intensity: number;
+  colorTempHex: string;
+  ambientHex: string;
+  sunPosition: [number, number, number];
+  backgroundHex: string;
+  description: string;
+}
+
 export interface LightingConfig {
   preset: LightingPreset;
   intensity: number;
+  ambianceId?: string;
 }
+
+export type RenderQuality =
+  | 'draft'
+  | 'standard'
+  | 'high'
+  | 'ultra'
+  | '8k_final';
 
 export type CameraPreset =
   | 'overview'
@@ -102,6 +147,9 @@ export interface TileProduct {
   bodyType: TileBodyType;
   textureStyle: ProceduralTextureStyle;
   description: string;
+  /** Optional customer-uploaded or extracted image data URL */
+  customTextureUrl?: string;
+  isCustomUpload?: boolean;
 }
 
 export interface SurfaceDefinition {

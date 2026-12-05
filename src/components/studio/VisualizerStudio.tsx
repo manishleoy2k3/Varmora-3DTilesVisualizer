@@ -8,19 +8,25 @@ import {
   Camera,
   Check,
   Eye,
+  Film,
   Grid3X3,
   Layers,
   Loader2,
+  Redo2,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
+  Share2,
   Sliders,
   Sparkles,
   Sun,
+  Undo2,
+  Upload,
 } from 'lucide-react';
+import { AMBIANCE_PRESETS } from '@/data/ambiances';
+import { ROOM_TEMPLATES, getRoomSurfaces } from '@/data/rooms';
 import {
-  BATHROOM_SURFACES,
   createDefaultBathroomScene,
   getFinishMaterialDefaults,
   GROUT_COLOR_PRESETS,
@@ -32,12 +38,19 @@ import {
   getRoomCameraPosition,
 } from '@/lib/three/panoramaGenerator';
 import {
+  calculateTileCuttingSummary,
+  convertMmToUnit,
+  convertUnitToMm,
   deserializeSceneConfig,
   isTileCompatibleWithSurface,
   serializeSceneConfig,
 } from '@/lib/three/uvAndMaterial';
+import { ShareDesignModal } from './ShareDesignModal';
+import { TileUploadModal } from './TileUploadModal';
+import { VideoStudioPanel } from './VideoStudioPanel';
 import {
   CameraPreset,
+  DimensionUnit,
   LightingPreset,
   PanoramaMetadata,
   SceneConfig,
@@ -102,6 +115,7 @@ const ARRANGEMENT_OPTIONS: { value: TileArrangement; label: string }[] = [
   { value: 'staggered', label: 'Staggered' },
   { value: 'diagonal', label: 'Diagonal' },
   { value: 'herringbone', label: 'Herringbone' },
+  { value: 'chevron', label: 'Chevron' },
   { value: 'bookmatch', label: 'Bookmatch' },
 ];
 
@@ -122,6 +136,15 @@ const LIGHTING_OPTIONS: { value: LightingPreset; label: string }[] = [
 
 export function VisualizerStudio() {
   const [scene, setScene] = useState<SceneConfig>(() => createDefaultBathroomScene());
+  const [undoStack, setUndoStack] = useState<SceneConfig[]>([]);
+  const [redoStack, setRedoStack] = useState<SceneConfig[]>([]);
+  const [customTiles, setCustomTiles] = useState<TileProduct[]>([]);
+  const [dimUnit, setDimUnit] = useState<DimensionUnit>('mm');
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [videoOpen, setVideoOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [glCanvas, setGlCanvas] = useState<HTMLCanvasElement | null>(null);
+
   const [viewMode, setViewMode] = useState<ViewMode>('360');
   const [selectedSurface, setSelectedSurface] = useState<SurfaceId>('floor');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
@@ -201,25 +224,47 @@ export function VisualizerStudio() {
   const isPanoramaOutdated =
     panoramaMeta !== null && panoramaMeta.version !== sceneVersion;
 
+  const roomSurfaces = useMemo(
+    () => getRoomSurfaces(scene.roomTemplateId),
+    [scene.roomTemplateId]
+  );
+
+  const allTiles = useMemo(
+    () => [...customTiles, ...VARMORA_TILES],
+    [customTiles]
+  );
+
   const currentSurfaceDef = useMemo(
-    () => BATHROOM_SURFACES.find((s) => s.id === selectedSurface) ?? BATHROOM_SURFACES[0],
-    [selectedSurface]
+    () => roomSurfaces.find((s) => s.id === selectedSurface) ?? roomSurfaces[0],
+    [roomSurfaces, selectedSurface]
   );
 
   const currentSurfaceConfig = scene.surfaces[selectedSurface];
 
   const currentTile = useMemo(
-    () => VARMORA_TILES.find((t) => t.id === currentSurfaceConfig.tileId) ?? VARMORA_TILES[0],
-    [currentSurfaceConfig.tileId]
+    () => allTiles.find((t) => t.id === currentSurfaceConfig.tileId) ?? VARMORA_TILES[0],
+    [allTiles, currentSurfaceConfig.tileId]
+  );
+
+  const cuttingSummary = useMemo(
+    () =>
+      calculateTileCuttingSummary(
+        currentSurfaceDef.widthM,
+        currentSurfaceDef.heightM,
+        currentSurfaceConfig.dimensionsMm,
+        currentSurfaceConfig.rotationDeg,
+        currentSurfaceConfig.grout.visible ? currentSurfaceConfig.grout.thicknessMm : 0
+      ),
+    [currentSurfaceDef, currentSurfaceConfig]
   );
 
   const collections = useMemo(() => {
-    const set = new Set(VARMORA_TILES.map((t) => t.collection));
+    const set = new Set(allTiles.map((t) => t.collection));
     return ['all', ...Array.from(set)];
-  }, []);
+  }, [allTiles]);
 
   const filteredTiles = useMemo(() => {
-    return VARMORA_TILES.filter((tile) => {
+    return allTiles.filter((tile) => {
       const matchesQuery =
         searchQuery.trim() === '' ||
         tile.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -229,13 +274,48 @@ export function VisualizerStudio() {
         collectionFilter === 'all' || tile.collection === collectionFilter;
       return matchesQuery && matchesCollection;
     });
-  }, [searchQuery, collectionFilter]);
+  }, [allTiles, searchQuery, collectionFilter]);
+
+  const commitScene = useCallback((updater: (prev: SceneConfig) => SceneConfig) => {
+    setScene((prev) => {
+      setUndoStack((u) => [...u.slice(-19), prev]);
+      setRedoStack([]);
+      return updater(prev);
+    });
+    setSceneVersion((v) => v + 1);
+  }, []);
+
+  const handleUndo = () => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setScene((curr) => {
+        setRedoStack((r) => [...r, curr]);
+        return previous;
+      });
+      setSceneVersion((v) => v + 1);
+      return u.slice(0, -1);
+    });
+  };
+
+  const handleRedo = () => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setScene((curr) => {
+        setUndoStack((u) => [...u, curr]);
+        return next;
+      });
+      setSceneVersion((v) => v + 1);
+      return r.slice(0, -1);
+    });
+  };
 
   const updateSurface = (
     surfaceId: SurfaceId,
     updater: (prev: SceneConfig['surfaces'][SurfaceId]) => SceneConfig['surfaces'][SurfaceId]
   ) => {
-    setScene((prev) => ({
+    commitScene((prev) => ({
       ...prev,
       surfaces: {
         ...prev.surfaces,
@@ -243,7 +323,6 @@ export function VisualizerStudio() {
       },
       updatedAt: new Date().toISOString(),
     }));
-    setSceneVersion((v) => v + 1);
   };
 
   const handleApplyTile = (tile: TileProduct) => {
@@ -312,6 +391,49 @@ export function VisualizerStudio() {
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Room Template Selector */}
+          <select
+            aria-label="Room template"
+            value={scene.roomTemplateId}
+            onChange={(e) => {
+              const nextRoomId = e.target.value;
+              commitScene((prev) => ({
+                ...prev,
+                roomTemplateId: nextRoomId,
+                updatedAt: new Date().toISOString(),
+              }));
+            }}
+            className="hidden xl:block rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-200 outline-none focus:border-amber-500"
+          >
+            {ROOM_TEMPLATES.map((rt) => (
+              <option key={rt.id} value={rt.id}>
+                {rt.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Undo / Redo */}
+          <div className="hidden md:flex items-center rounded-md border border-zinc-800 bg-zinc-900/80 p-0.5">
+            <button
+              type="button"
+              title="Undo"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              className="rounded p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="Redo"
+              disabled={redoStack.length === 0}
+              onClick={handleRedo}
+              className="rounded p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-35 cursor-pointer"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           {/* Dual View Mode Switch: 360° View (Default) | 3D Editor */}
           <div
             role="group"
@@ -385,6 +507,36 @@ export function VisualizerStudio() {
               {saveNotice}
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => setUploadOpen(true)}
+            title="Upload custom tile photo or camera capture"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden lg:inline">My Tile</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setVideoOpen(true)}
+            title="Open Video Walkthrough Studio"
+            className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 cursor-pointer"
+          >
+            <Film className="h-3.5 w-3.5 text-amber-400" />
+            <span className="hidden lg:inline">Video</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            title="Share design via WhatsApp, URL & QR"
+            className="flex items-center gap-1.5 rounded-md border border-emerald-600/40 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-600/25 cursor-pointer"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Share</span>
+          </button>
 
           <button
             type="button"
@@ -470,6 +622,8 @@ export function VisualizerStudio() {
                 onSelectSurface={setSelectedSurface}
                 cameraPreset={cameraPreset}
                 cameraTrigger={cameraTrigger}
+                customTiles={customTiles}
+                onCanvasReady={setGlCanvas}
               />
 
               {isPanoramaOutdated && (
@@ -499,9 +653,9 @@ export function VisualizerStudio() {
                   <span className="text-[10px] text-zinc-500">Click 3D or list</span>
                 </div>
                 <div className="space-y-1">
-                  {BATHROOM_SURFACES.map((surface) => {
+                  {roomSurfaces.map((surface) => {
                     const cfg = scene.surfaces[surface.id];
-                    const tile = VARMORA_TILES.find((t) => t.id === cfg.tileId);
+                    const tile = allTiles.find((t) => t.id === cfg.tileId);
                     const isActive = selectedSurface === surface.id;
                     return (
                       <button
@@ -555,16 +709,40 @@ export function VisualizerStudio() {
 
                 <div className="flex items-center gap-1.5">
                   <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  <select
+                    aria-label="Ambiance Studio Preset"
+                    value={scene.lighting.ambianceId ?? ''}
+                    onChange={(e) => {
+                      const ambId = e.target.value;
+                      const preset = AMBIANCE_PRESETS.find((a) => a.id === ambId);
+                      if (!preset) return;
+                      commitScene((prev) => ({
+                        ...prev,
+                        lighting: {
+                          preset: preset.lightingPreset,
+                          intensity: preset.intensity,
+                          ambianceId: preset.id,
+                        },
+                      }));
+                    }}
+                    className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-200 outline-none focus:border-amber-400"
+                  >
+                    <option value="">Custom Ambiance</option>
+                    {AMBIANCE_PRESETS.map((amb) => (
+                      <option key={amb.id} value={amb.id}>
+                        {amb.name}
+                      </option>
+                    ))}
+                  </select>
                   {LIGHTING_OPTIONS.map((light) => (
                     <button
                       key={light.value}
                       type="button"
                       onClick={() => {
-                        setScene((prev) => ({
+                        commitScene((prev) => ({
                           ...prev,
-                          lighting: { ...prev.lighting, preset: light.value },
+                          lighting: { ...prev.lighting, preset: light.value, ambianceId: undefined },
                         }));
-                        setSceneVersion((v) => v + 1);
                       }}
                       className={`rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
                         scene.lighting.preset === light.value
@@ -604,6 +782,7 @@ export function VisualizerStudio() {
               width={selectedPanoRes.width}
               height={selectedPanoRes.height}
               cameraPosition={cameraPosition}
+              customTiles={customTiles}
               onProgress={setPanoProgress}
               onComplete={(dataUrl) => {
                 setPanoramaUrl(dataUrl);
@@ -832,43 +1011,89 @@ export function VisualizerStudio() {
                     })}
                   </div>
 
-                  {/* Custom Dimensions */}
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  {/* Custom Dimensions with Unit Conversion */}
+                  <div className="mt-3 flex items-center justify-between">
+                    <span className="text-[10px] font-medium text-zinc-400">Custom Size Unit</span>
+                    <div className="flex rounded-md border border-zinc-800 bg-zinc-900 p-0.5 text-[10px]">
+                      {(['mm', 'cm', 'in', 'ft'] as DimensionUnit[]).map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => setDimUnit(u)}
+                          className={`rounded px-1.5 py-0.5 uppercase cursor-pointer ${
+                            dimUnit === u
+                              ? 'bg-amber-500 text-zinc-950 font-semibold'
+                              : 'text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {u}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
                     <div>
-                      <span className="text-[10px] text-zinc-400">Custom Width (mm)</span>
+                      <span className="text-[10px] text-zinc-400">Width ({dimUnit})</span>
                       <input
                         type="number"
-                        min={100}
-                        max={3200}
-                        step={50}
-                        value={currentSurfaceConfig.dimensionsMm.width}
+                        min={1}
+                        step={dimUnit === 'mm' ? 50 : 0.5}
+                        value={convertMmToUnit(currentSurfaceConfig.dimensionsMm.width, dimUnit)}
                         onChange={(e) => {
-                          const val = Math.max(100, Number(e.target.value) || 300);
+                          const mm = Math.min(3200, Math.max(50, convertUnitToMm(Number(e.target.value), dimUnit)));
                           updateSurface(selectedSurface, (prev) => ({
                             ...prev,
-                            dimensionsMm: { ...prev.dimensionsMm, width: val },
+                            dimensionsMm: { ...prev.dimensionsMm, width: mm },
                           }));
                         }}
                         className="mt-1 w-full rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
                       />
                     </div>
                     <div>
-                      <span className="text-[10px] text-zinc-400">Custom Height (mm)</span>
+                      <span className="text-[10px] text-zinc-400">Height ({dimUnit})</span>
                       <input
                         type="number"
-                        min={100}
-                        max={3200}
-                        step={50}
-                        value={currentSurfaceConfig.dimensionsMm.height}
+                        min={1}
+                        step={dimUnit === 'mm' ? 50 : 0.5}
+                        value={convertMmToUnit(currentSurfaceConfig.dimensionsMm.height, dimUnit)}
                         onChange={(e) => {
-                          const val = Math.max(100, Number(e.target.value) || 300);
+                          const mm = Math.min(3200, Math.max(50, convertUnitToMm(Number(e.target.value), dimUnit)));
                           updateSurface(selectedSurface, (prev) => ({
                             ...prev,
-                            dimensionsMm: { ...prev.dimensionsMm, height: val },
+                            dimensionsMm: { ...prev.dimensionsMm, height: mm },
                           }));
                         }}
                         className="mt-1 w-full rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
                       />
+                    </div>
+                  </div>
+
+                  {/* Cutting Simulation & Edge Piece Summary */}
+                  <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-900/70 p-2.5 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between text-zinc-300 font-medium">
+                      <span>Cutting & Layout Estimate</span>
+                      <span className="text-amber-300">{cuttingSummary.totalTilesRequired} tiles</span>
+                    </div>
+                    <div className="flex justify-between text-zinc-400">
+                      <span>Surface Area</span>
+                      <span>{cuttingSummary.surfaceAreaSqM} m² ({cuttingSummary.surfaceAreaSqFt} sq.ft)</span>
+                    </div>
+                    <div className="flex justify-between text-zinc-400">
+                      <span>Full Grid / Edge Cuts</span>
+                      <span>
+                        {cuttingSummary.fullColumns}×{cuttingSummary.fullRows} full · {cuttingSummary.cutPiecesCount} cut
+                      </span>
+                    </div>
+                    {(cuttingSummary.edgeCutWidthMm > 0 || cuttingSummary.edgeCutHeightMm > 0) && (
+                      <div className="flex justify-between text-zinc-400">
+                        <span>Edge Cut Size</span>
+                        <span>
+                          {cuttingSummary.edgeCutWidthMm || 'Full'} × {cuttingSummary.edgeCutHeightMm || 'Full'} mm
+                        </span>
+                      </div>
+                    )}
+                    <div className="text-[10px] text-zinc-500 pt-0.5">
+                      Visual layout simulation only (~{cuttingSummary.estimatedWastePct}% edge cut).
                     </div>
                   </div>
                 </div>
@@ -1155,6 +1380,35 @@ export function VisualizerStudio() {
         </aside>
         )}
       </div>
+
+      {/* Modals */}
+      <TileUploadModal
+        isOpen={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onTileCreated={(tile) => {
+          setCustomTiles((prev) => [tile, ...prev]);
+          handleApplyTile(tile);
+        }}
+      />
+
+      <VideoStudioPanel
+        isOpen={videoOpen}
+        onClose={() => setVideoOpen(false)}
+        scene={scene}
+        glCanvas={glCanvas}
+        onSelectCameraPreset={(preset) => {
+          setCameraPreset(preset);
+          setCameraTrigger((c) => c + 1);
+        }}
+        onSwitchToEditor={() => setViewMode('editor')}
+      />
+
+      <ShareDesignModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        scene={scene}
+        panoramaUrl={panoramaUrl}
+      />
     </div>
   );
 }

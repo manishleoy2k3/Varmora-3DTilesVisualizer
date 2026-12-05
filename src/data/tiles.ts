@@ -13,6 +13,7 @@ export const STANDARD_TILE_DIMENSIONS_MM: TileDimensionsMm[] = [
   { width: 600, height: 600 },
   { width: 600, height: 1200 },
   { width: 800, height: 1600 },
+  { width: 1200, height: 1200 },
   { width: 1200, height: 1800 },
   { width: 1200, height: 2400 },
   { width: 1600, height: 3200 },

@@ -172,9 +172,16 @@ function PanoramaSphere({
 
   return (
     <>
-      <mesh geometry={sphereGeometry}>
-        <meshBasicMaterial map={texture} toneMapped={false} side={THREE.FrontSide} />
-      </mesh>
+      {texture && (
+        <mesh geometry={sphereGeometry}>
+          <meshBasicMaterial
+            key={texture.uuid}
+            map={texture}
+            toneMapped={false}
+            side={THREE.FrontSide}
+          />
+        </mesh>
+      )}
 
       {/* Future-ready non-intrusive spherical hotspots */}
       {hotspots?.map((hotspot) => {
@@ -480,61 +487,82 @@ export function Immersive360Viewer({
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pointersRef.current.has(e.pointerId)) return;
-    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const handlePointerMove = useCallback(
+    (e: PointerEvent | React.PointerEvent<HTMLDivElement>) => {
+      if (!pointersRef.current.has(e.pointerId)) return;
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (pointersRef.current.size === 2) {
-      const pts = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (prevPinchDistRef.current !== null) {
-        const delta = prevPinchDistRef.current - dist;
-        handleZoomDelta(delta * 0.14);
+      if (pointersRef.current.size === 2) {
+        const pts = Array.from(pointersRef.current.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (prevPinchDistRef.current !== null) {
+          const delta = prevPinchDistRef.current - dist;
+          handleZoomDelta(delta * 0.14);
+        }
+        prevPinchDistRef.current = dist;
+        return;
       }
-      prevPinchDistRef.current = dist;
-      return;
-    }
 
-    if (pointersRef.current.size === 1 && lastSinglePointerRef.current) {
-      const dx = e.clientX - lastSinglePointerRef.current.x;
-      const dy = e.clientY - lastSinglePointerRef.current.y;
-      lastSinglePointerRef.current = { x: e.clientX, y: e.clientY };
+      if (pointersRef.current.size === 1 && lastSinglePointerRef.current) {
+        const dx = e.clientX - lastSinglePointerRef.current.x;
+        const dy = e.clientY - lastSinglePointerRef.current.y;
+        lastSinglePointerRef.current = { x: e.clientX, y: e.clientY };
 
-      const state = cameraStateRef.current;
-      // Scale sensitivity by current FOV so zoomed-in dragging feels precise
-      const sensitivity = (state.targetFov / 75) * 0.16;
-      const dLon = -dx * sensitivity;
-      const dLat = dy * sensitivity;
+        const state = cameraStateRef.current;
+        // Scale sensitivity by current FOV so zoomed-in dragging feels precise
+        const sensitivity = (state.targetFov / 75) * 0.16;
+        const dLon = -dx * sensitivity;
+        const dLat = dy * sensitivity;
 
-      state.lon += dLon;
-      state.lat = THREE.MathUtils.clamp(state.lat + dLat, -85, 85);
-      state.velLon = dLon * 0.65;
-      state.velLat = dLat * 0.65;
-    }
-  };
-
-  const handlePointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
-    pointersRef.current.delete(e.pointerId);
-    try {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
+        state.lon += dLon;
+        state.lat = THREE.MathUtils.clamp(state.lat + dLat, -85, 85);
+        state.velLon = dLon * 0.65;
+        state.velLat = dLat * 0.65;
       }
-    } catch {
-      // ignore
-    }
+    },
+    [handleZoomDelta]
+  );
 
-    if (pointersRef.current.size < 2) {
-      prevPinchDistRef.current = null;
-    }
-    if (pointersRef.current.size === 1) {
-      const remaining = Array.from(pointersRef.current.values())[0];
-      lastSinglePointerRef.current = { x: remaining.x, y: remaining.y };
-      cameraStateRef.current.isDragging = true;
-    } else if (pointersRef.current.size === 0) {
-      lastSinglePointerRef.current = null;
-      cameraStateRef.current.isDragging = false;
-    }
-  };
+  const handlePointerUpOrCancel = useCallback(
+    (e: PointerEvent | React.PointerEvent<HTMLDivElement>) => {
+      if (!pointersRef.current.has(e.pointerId)) return;
+      pointersRef.current.delete(e.pointerId);
+
+      const el = containerRef.current;
+      try {
+        if (el && el.hasPointerCapture(e.pointerId)) {
+          el.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+
+      if (pointersRef.current.size < 2) {
+        prevPinchDistRef.current = null;
+      }
+      if (pointersRef.current.size === 1) {
+        const remaining = Array.from(pointersRef.current.values())[0];
+        lastSinglePointerRef.current = { x: remaining.x, y: remaining.y };
+        cameraStateRef.current.isDragging = true;
+      } else if (pointersRef.current.size === 0) {
+        lastSinglePointerRef.current = null;
+        cameraStateRef.current.isDragging = false;
+      }
+    },
+    []
+  );
+
+  // Attach window-level move/up listeners so dragging continues smoothly even outside container
+  useEffect(() => {
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUpOrCancel);
+    window.addEventListener('pointercancel', handlePointerUpOrCancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUpOrCancel);
+      window.removeEventListener('pointercancel', handlePointerUpOrCancel);
+    };
+  }, [handlePointerMove, handlePointerUpOrCancel]);
 
   const handleHotspotClick = (hotspot: PanoramaHotspot) => {
     setActiveHotspot((prev) => (prev?.id === hotspot.id ? null : hotspot));
@@ -545,9 +573,6 @@ export function Immersive360Viewer({
     <div
       ref={containerRef}
       onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUpOrCancel}
-      onPointerCancel={handlePointerUpOrCancel}
       style={{ touchAction: 'none' }}
       className={`relative h-full w-full overflow-hidden rounded-xl border border-zinc-800 bg-[#121316] select-none cursor-grab active:cursor-grabbing ${className}`}
     >

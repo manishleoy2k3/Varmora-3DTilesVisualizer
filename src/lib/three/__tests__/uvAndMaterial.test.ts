@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { AMBIANCE_PRESETS } from '@/data/ambiances';
+import { ROOM_TEMPLATES } from '@/data/rooms';
 import {
   BATHROOM_SURFACES,
   createDefaultBathroomScene,
@@ -6,7 +8,10 @@ import {
   VARMORA_TILES,
 } from '@/data/tiles';
 import {
+  calculateTileCuttingSummary,
   calculateUvTransform,
+  convertMmToUnit,
+  convertUnitToMm,
   deserializeSceneConfig,
   isTileCompatibleWithSurface,
   serializeSceneConfig,
@@ -86,5 +91,37 @@ describe('Scene serialization and restoration', () => {
   it('returns null for malformed scene payloads', () => {
     expect(deserializeSceneConfig('not-json')).toBeNull();
     expect(deserializeSceneConfig(JSON.stringify({ foo: 'bar' }))).toBeNull();
+  });
+});
+
+describe('Unit conversion, chevron UV, cutting simulation & room/ambiance presets', () => {
+  it('converts between mm, cm, inches, and feet accurately', () => {
+    expect(convertUnitToMm(60, 'cm')).toBe(600);
+    expect(convertUnitToMm(24, 'in')).toBe(610);
+    expect(convertUnitToMm(2, 'ft')).toBe(610);
+    expect(convertMmToUnit(1200, 'cm')).toBe(120);
+    expect(convertMmToUnit(609.6, 'ft')).toBe(2);
+  });
+
+  it('computes chevron UV grid factor and cutting summary', () => {
+    const chevron = calculateUvTransform(4.0, 3.0, { width: 500, height: 500 }, 0, 'chevron');
+    expect(chevron.repeatX).toBe(4);
+    expect(chevron.repeatY).toBe(3);
+
+    const cut = calculateTileCuttingSummary(3.6, 3.0, { width: 600, height: 600 }, 0, 0);
+    expect(cut.fullColumns).toBe(6);
+    expect(cut.fullRows).toBe(5);
+    expect(cut.totalTilesRequired).toBe(30);
+    expect(cut.cutPiecesCount).toBe(0);
+
+    const cutWithRem = calculateTileCuttingSummary(3.8, 3.0, { width: 600, height: 600 }, 0, 0);
+    expect(cutWithRem.fullColumns).toBe(6);
+    expect(cutWithRem.edgeCutWidthMm).toBe(200);
+    expect(cutWithRem.cutPiecesCount).toBe(5);
+  });
+
+  it('provides 6 distinct 3D room templates and 6 ambiance presets', () => {
+    expect(ROOM_TEMPLATES.length).toBeGreaterThanOrEqual(6);
+    expect(AMBIANCE_PRESETS.length).toBeGreaterThanOrEqual(6);
   });
 });

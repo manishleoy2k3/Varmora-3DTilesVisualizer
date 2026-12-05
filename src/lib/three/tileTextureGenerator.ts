@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  BookmatchMode,
   GroutSettings,
   ProceduralTextureStyle,
   TileArrangement,
@@ -44,7 +45,8 @@ function drawTileFace(
   tile: TileProduct,
   variantIndex: number,
   mirrorX = false,
-  mirrorY = false
+  mirrorY = false,
+  customImage?: HTMLImageElement | null
 ) {
   const rand = mulberry32(hashString(tile.id) + variantIndex * 997);
 
@@ -94,6 +96,14 @@ function drawTileFace(
   bumpCtx.fillRect(x, y, w, h);
   roughCtx.fillStyle = '#555555';
   roughCtx.fillRect(x, y, w, h);
+
+  if (customImage && customImage.complete && customImage.naturalWidth > 0) {
+    ctx.drawImage(customImage, x, y, w, h);
+    ctx.restore();
+    bumpCtx.restore();
+    roughCtx.restore();
+    return;
+  }
 
   const style: ProceduralTextureStyle = tile.textureStyle;
 
@@ -237,7 +247,8 @@ export function generateTileTextures(
   tile: TileProduct,
   dimensionsMm: TileDimensionsMm,
   arrangement: TileArrangement,
-  grout: GroutSettings
+  grout: GroutSettings,
+  bookmatchMode: BookmatchMode = 'quad'
 ): GeneratedTileTextures {
   const size = 512;
 
@@ -256,75 +267,116 @@ export function generateTileTextures(
   roughCanvas.height = size;
   const roughCtx = roughCanvas.getContext('2d')!;
 
-  // Fill background with grout color (or tile base if grout hidden)
-  ctx.fillStyle = grout.visible ? grout.color : tile.swatchHex;
-  ctx.fillRect(0, 0, size, size);
+  const renderAll = (customImage?: HTMLImageElement | null) => {
+    // Fill background with grout color (or tile base if grout hidden)
+    ctx.fillStyle = grout.visible ? grout.color : tile.swatchHex;
+    ctx.fillRect(0, 0, size, size);
 
-  bumpCtx.fillStyle = grout.visible ? '#3a3a3a' : '#d8d8d8';
-  bumpCtx.fillRect(0, 0, size, size);
+    bumpCtx.fillStyle = grout.visible ? '#3a3a3a' : '#d8d8d8';
+    bumpCtx.fillRect(0, 0, size, size);
 
-  roughCtx.fillStyle = grout.visible ? '#ececec' : '#555555';
-  roughCtx.fillRect(0, 0, size, size);
+    roughCtx.fillStyle = grout.visible ? '#ececec' : '#555555';
+    roughCtx.fillRect(0, 0, size, size);
 
-  const avgTileMm = Math.max(300, (dimensionsMm.width + dimensionsMm.height) / 2);
-  const groutRatio = grout.visible ? Math.min(0.06, grout.thicknessMm / avgTileMm) : 0;
+    const avgTileMm = Math.max(300, (dimensionsMm.width + dimensionsMm.height) / 2);
+    const groutRatio = grout.visible ? Math.min(0.06, grout.thicknessMm / avgTileMm) : 0;
 
-  if (arrangement === 'straight' || arrangement === 'diagonal') {
-    const gap = Math.max(grout.visible ? 2 : 0, Math.round(size * groutRatio));
-    drawTileFace(
-      ctx,
-      bumpCtx,
-      roughCtx,
-      gap / 2,
-      gap / 2,
-      size - gap,
-      size - gap,
-      tile,
-      0
-    );
-  } else if (arrangement === 'brick' || arrangement === 'staggered') {
-    const cols = 2;
-    const rows = 2;
-    const cellW = size / cols;
-    const cellH = size / rows;
-    const gap = Math.max(grout.visible ? 2 : 0, Math.round(cellW * groutRatio));
-    const offsetFraction = arrangement === 'brick' ? 0.5 : 0.33;
+    if (arrangement === 'straight' || arrangement === 'diagonal') {
+      const gap = Math.max(grout.visible ? 2 : 0, Math.round(size * groutRatio));
+      drawTileFace(
+        ctx,
+        bumpCtx,
+        roughCtx,
+        gap / 2,
+        gap / 2,
+        size - gap,
+        size - gap,
+        tile,
+        0,
+        false,
+        false,
+        customImage
+      );
+    } else if (arrangement === 'brick' || arrangement === 'staggered') {
+      const cols = 2;
+      const rows = 2;
+      const cellW = size / cols;
+      const cellH = size / rows;
+      const gap = Math.max(grout.visible ? 2 : 0, Math.round(cellW * groutRatio));
+      const offsetFraction = arrangement === 'brick' ? 0.5 : 0.33;
 
-    let idx = 0;
-    for (let r = 0; r < rows; r++) {
-      const xOffset = r % 2 === 1 ? cellW * offsetFraction : 0;
-      for (let c = -1; c <= cols; c++) {
-        const tx = c * cellW + xOffset + gap / 2;
-        const ty = r * cellH + gap / 2;
-        drawTileFace(ctx, bumpCtx, roughCtx, tx, ty, cellW - gap, cellH - gap, tile, idx++);
+      let idx = 0;
+      for (let r = 0; r < rows; r++) {
+        const xOffset = r % 2 === 1 ? cellW * offsetFraction : 0;
+        for (let c = -1; c <= cols; c++) {
+          const tx = c * cellW + xOffset + gap / 2;
+          const ty = r * cellH + gap / 2;
+          drawTileFace(ctx, bumpCtx, roughCtx, tx, ty, cellW - gap, cellH - gap, tile, idx++, false, false, customImage);
+        }
       }
-    }
-  } else if (arrangement === 'bookmatch') {
-    const cellW = size / 2;
-    const cellH = size / 2;
-    const gap = Math.max(grout.visible ? 2 : 0, Math.round(cellW * groutRatio));
-    drawTileFace(ctx, bumpCtx, roughCtx, gap / 2, gap / 2, cellW - gap, cellH - gap, tile, 0, false, false);
-    drawTileFace(ctx, bumpCtx, roughCtx, cellW + gap / 2, gap / 2, cellW - gap, cellH - gap, tile, 0, true, false);
-    drawTileFace(ctx, bumpCtx, roughCtx, gap / 2, cellH + gap / 2, cellW - gap, cellH - gap, tile, 0, false, true);
-    drawTileFace(ctx, bumpCtx, roughCtx, cellW + gap / 2, cellH + gap / 2, cellW - gap, cellH - gap, tile, 0, true, true);
-  } else if (arrangement === 'herringbone') {
-    const grid = 4;
-    const step = size / grid;
-    const gap = Math.max(grout.visible ? 1.5 : 0, Math.round(step * groutRatio));
-    let idx = 0;
-    for (let r = 0; r < grid; r++) {
-      for (let c = 0; c < grid; c++) {
-        const isHorizontal = (r + c) % 2 === 0;
-        const tx = c * step + gap / 2;
-        const ty = r * step + gap / 2;
-        if (isHorizontal) {
-          drawTileFace(ctx, bumpCtx, roughCtx, tx, ty, step * 1.5 - gap, step - gap, tile, idx++);
-        } else {
-          drawTileFace(ctx, bumpCtx, roughCtx, tx, ty, step - gap, step * 1.5 - gap, tile, idx++);
+    } else if (arrangement === 'bookmatch') {
+      const cellW = size / 2;
+      const cellH = size / 2;
+      const gap = Math.max(grout.visible ? 2 : 0, Math.round(cellW * groutRatio));
+      const mirrorRight = bookmatchMode === 'quad' || bookmatchMode === 'horizontal';
+      const mirrorBottom = bookmatchMode === 'quad' || bookmatchMode === 'vertical';
+      drawTileFace(ctx, bumpCtx, roughCtx, gap / 2, gap / 2, cellW - gap, cellH - gap, tile, 0, false, false, customImage);
+      drawTileFace(ctx, bumpCtx, roughCtx, cellW + gap / 2, gap / 2, cellW - gap, cellH - gap, tile, 0, mirrorRight, false, customImage);
+      drawTileFace(ctx, bumpCtx, roughCtx, gap / 2, cellH + gap / 2, cellW - gap, cellH - gap, tile, 0, false, mirrorBottom, customImage);
+      drawTileFace(ctx, bumpCtx, roughCtx, cellW + gap / 2, cellH + gap / 2, cellW - gap, cellH - gap, tile, 0, mirrorRight, mirrorBottom, customImage);
+    } else if (arrangement === 'herringbone') {
+      const grid = 4;
+      const step = size / grid;
+      const gap = Math.max(grout.visible ? 1.5 : 0, Math.round(step * groutRatio));
+      let idx = 0;
+      for (let r = 0; r < grid; r++) {
+        for (let c = 0; c < grid; c++) {
+          const isHorizontal = (r + c) % 2 === 0;
+          const tx = c * step + gap / 2;
+          const ty = r * step + gap / 2;
+          if (isHorizontal) {
+            drawTileFace(ctx, bumpCtx, roughCtx, tx, ty, step * 1.5 - gap, step - gap, tile, idx++, false, false, customImage);
+          } else {
+            drawTileFace(ctx, bumpCtx, roughCtx, tx, ty, step - gap, step * 1.5 - gap, tile, idx++, false, false, customImage);
+          }
+        }
+      }
+    } else if (arrangement === 'chevron') {
+      const cols = 2;
+      const rows = 4;
+      const cellW = size / cols;
+      const cellH = size / rows;
+      const gap = Math.max(grout.visible ? 2 : 0, Math.round(cellW * groutRatio));
+      const slant = cellH * 0.65;
+      let idx = 0;
+      for (let r = -1; r <= rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x0 = c * cellW;
+          const y0 = r * cellH;
+          const dir = c % 2 === 0 ? 1 : -1;
+          ctx.save();
+          ctx.beginPath();
+          if (dir === 1) {
+            ctx.moveTo(x0 + gap / 2, y0 + gap / 2);
+            ctx.lineTo(x0 + cellW - gap / 2, y0 + slant + gap / 2);
+            ctx.lineTo(x0 + cellW - gap / 2, y0 + cellH + slant - gap / 2);
+            ctx.lineTo(x0 + gap / 2, y0 + cellH - gap / 2);
+          } else {
+            ctx.moveTo(x0 + gap / 2, y0 + slant + gap / 2);
+            ctx.lineTo(x0 + cellW - gap / 2, y0 + gap / 2);
+            ctx.lineTo(x0 + cellW - gap / 2, y0 + cellH - gap / 2);
+            ctx.lineTo(x0 + gap / 2, y0 + cellH + slant - gap / 2);
+          }
+          ctx.closePath();
+          ctx.clip();
+          drawTileFace(ctx, bumpCtx, roughCtx, x0, y0, cellW, cellH + slant, tile, idx++, c % 2 === 1, false, customImage);
+          ctx.restore();
         }
       }
     }
-  }
+  };
+
+  renderAll(null);
 
   const configureTexture = (canvas: HTMLCanvasElement, isColor: boolean) => {
     const tex = new THREE.CanvasTexture(canvas);
@@ -339,6 +391,18 @@ export function generateTileTextures(
   const map = configureTexture(diffuseCanvas, true);
   const bumpMap = configureTexture(bumpCanvas, false);
   const roughnessMap = configureTexture(roughCanvas, false);
+
+  if (tile.customTextureUrl && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      renderAll(img);
+      map.needsUpdate = true;
+      bumpMap.needsUpdate = true;
+      roughnessMap.needsUpdate = true;
+    };
+    img.src = tile.customTextureUrl;
+  }
 
   return {
     map,

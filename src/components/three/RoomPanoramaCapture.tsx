@@ -3,16 +3,17 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { BathroomRoom } from './BathroomRoom';
+import { RoomScene } from './RoomScene';
 import { RoomLighting } from './SceneRig';
 import { renderCubemapToEquirectangular } from '@/lib/three/panoramaGenerator';
-import { SceneConfig } from '@/types/scene';
+import { SceneConfig, TileProduct } from '@/types/scene';
 
 interface RoomPanoramaCaptureProps {
   scene: SceneConfig;
   width: number;
   height: number;
   cameraPosition: [number, number, number];
+  customTiles?: TileProduct[];
   onProgress?: (progress: number) => void;
   onComplete: (dataUrl: string) => void;
   onError: (error: string) => void;
@@ -68,6 +69,7 @@ export function RoomPanoramaCapture({
   width,
   height,
   cameraPosition,
+  customTiles,
   onProgress,
   onComplete,
   onError,
@@ -88,7 +90,7 @@ export function RoomPanoramaCapture({
       >
         <color attach="background" args={['#16171a']} />
         <RoomLighting lighting={scene.lighting} />
-        <BathroomRoom scene={scene} selectedSurface={null} />
+        <RoomScene scene={scene} selectedSurface={null} customTiles={customTiles} />
         <CaptureRig
           width={width}
           height={height}
