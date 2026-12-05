@@ -120,3 +120,26 @@ export interface SceneConfig {
   lighting: LightingConfig;
   updatedAt: string;
 }
+
+export type ViewMode = '360' | 'editor';
+
+export interface PanoramaMetadata {
+  version: number;
+  generatedAt: string;
+  resolution: { width: number; height: number };
+  isOutdated: boolean;
+  cameraPosition: [number, number, number];
+}
+
+export interface PanoramaHotspot {
+  id: string;
+  /** Azimuth angle in degrees (-180 to 180 or 0 to 360) */
+  lon: number;
+  /** Elevation angle in degrees (-85 to 85) */
+  lat: number;
+  title: string;
+  subtitle?: string;
+  surfaceId?: SurfaceId;
+  productCode?: string;
+  type: 'surface_info' | 'viewpoint';
+}

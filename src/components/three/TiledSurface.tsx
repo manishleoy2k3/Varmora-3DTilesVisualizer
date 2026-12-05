@@ -16,7 +16,7 @@ interface TiledSurfaceProps {
   heightM: number;
   config: SurfaceConfig;
   isSelected: boolean;
-  onSelect: (surfaceId: SurfaceId) => void;
+  onSelect?: (surfaceId: SurfaceId) => void;
 }
 
 export function TiledSurface({
@@ -113,6 +113,7 @@ export function TiledSurface({
   }, [borderGeometry]);
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!onSelect) return;
     e.stopPropagation();
     onSelect(surfaceId);
   };

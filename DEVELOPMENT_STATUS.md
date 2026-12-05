@@ -71,3 +71,35 @@
 - **P1**: Varmora PDF catalogue ingestion & texture extraction pipeline + Supabase PostgreSQL/Auth/Storage schema.
 - **P1**: Customer project management (versions, comparison, enquiries).
 - **P2**: Admin dashboard & analytics.
+
+---
+
+## Milestone: Immersive 360° Panorama Viewer & Room Equirectangular Pipeline
+
+**Status:** Implemented & Build/Test-Verified
+
+### Completed Features
+
+1. **Immersive 360° Panorama Viewer (`src/components/three/Immersive360Viewer.tsx`)**
+   - Uses Three.js `SphereGeometry` (`scale(-1, 1, 1)`) with `THREE.SRGBColorSpace` equirectangular mapping and camera positioned at the sphere centre `(0, 0, 0)`.
+   - Custom pointer-event camera controller (`pointerdown`, `pointermove`, `pointerup`, `pointercancel` with pointer capture) supporting left-mouse drag, 360° continuous horizontal rotation, clamped vertical pitch (`[-85°, 85°]`), smooth inertia, and `wheel` zoom (`35°–100°` FOV, default `75°`) with scroll prevention.
+   - Mobile touch support (`touch-action: none`): one-finger drag and two-finger pinch-to-zoom.
+   - Optional mobile gyroscope (`DeviceOrientationEvent`) with explicit `"Enable Motion View"` button, iOS `requestPermission()` handling, portrait/landscape screen orientation compensation, `"Disable Motion"` toggle, and touch fallback.
+   - VisualEz-inspired top-left overlay (`+`, `-`, `Fullscreen`) using the Browser Fullscreen API (preserving camera direction & zoom, `Escape` to exit).
+   - Future-ready spherical hotspots (`PanoramaHotspot`) displaying Varmora tile details without interfering with drag navigation.
+   - Loading indicator, error banner, GPU texture disposal, and a genuine ray-traced 2:1 equirectangular fallback (`src/lib/three/testPanorama.ts`).
+
+2. **3D Room-to-Equirectangular Panorama Pipeline (`src/lib/three/panoramaGenerator.ts`, `src/components/three/RoomPanoramaCapture.tsx`)**
+   - Renders the live `BathroomRoom` + `RoomLighting` from a realistic standing eye-level position (`[0.25, 1.55, 0.35]`) using `THREE.CubeCamera` + `WebGLCubeRenderTarget` + GLSL cubemap-to-equirectangular projection shader with ACES Filmic tone mapping and sRGB output.
+   - Supports configurable output resolutions (`2048×1024` Preview and `4096×2048` Standard default) with proper GPU resource disposal.
+
+3. **Dual View Mode & Scene Synchronization (`src/components/studio/VisualizerStudio.tsx`)**
+   - Mode switch: `"360° View"` (default customer-facing mode) and `"3D Editor"` (salesperson geometry & PBR editor).
+   - Tracks `sceneVersion` and `PanoramaMetadata` (timestamp, resolution, outdated status), marking the panorama outdated on tile/layout/material/lighting edits and providing a debounced `"Refresh 360° Preview"` action with progress bar.
+   - Preserves `localStorage` project Save/Reset and restores scene version synchronization.
+
+### Tests Executed
+
+- `npx tsc --noEmit`: **Passed** (0 errors).
+- `npm test` (`vitest run`): **9/9 tests passed** (`uvAndMaterial.test.ts` + `panoramaGenerator.test.ts`).
+- `npm run build` (`next build`): **Passed** (0 errors, 0 warnings).

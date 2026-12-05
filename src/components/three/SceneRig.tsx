@@ -67,58 +67,12 @@ const LIGHTING_PROFILES = {
   },
 };
 
-export function SceneRig({
-  cameraPreset,
-  cameraTrigger,
-  lighting,
-}: SceneRigProps) {
-  const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { camera } = useThree();
-
-  const animatingRef = useRef(false);
-  const desiredPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.pos));
-  const desiredTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
-
-  useEffect(() => {
-    const preset = CAMERA_PRESETS[cameraPreset];
-    desiredPos.current.set(...preset.pos);
-    desiredTarget.current.set(...preset.target);
-    animatingRef.current = true;
-  }, [cameraPreset, cameraTrigger]);
-
-  useFrame((_, delta) => {
-    if (!animatingRef.current || !controlsRef.current) return;
-    const t = Math.min(1, delta * 5.5);
-    camera.position.lerp(desiredPos.current, t);
-    controlsRef.current.target.lerp(desiredTarget.current, t);
-    controlsRef.current.update();
-
-    if (
-      camera.position.distanceTo(desiredPos.current) < 0.015 &&
-      controlsRef.current.target.distanceTo(desiredTarget.current) < 0.015
-    ) {
-      animatingRef.current = false;
-    }
-  });
-
+export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
   const profile = LIGHTING_PROFILES[lighting.preset];
   const mult = lighting.intensity;
 
   return (
     <>
-      <OrbitControls
-        ref={controlsRef}
-        makeDefault
-        enableDamping
-        dampingFactor={0.07}
-        minDistance={0.8}
-        maxDistance={7.5}
-        maxPolarAngle={Math.PI / 2 - 0.03}
-        onStart={() => {
-          animatingRef.current = false;
-        }}
-      />
-
       {/* Procedural Studio Environment Reflections (zero external HDR fetch) */}
       <Environment resolution={256}>
         <group rotation={[-Math.PI / 3, 0, 0]}>
@@ -181,6 +135,60 @@ export function SceneRig({
         intensity={profile.mirrorIntensity * mult}
         distance={3.5}
       />
+    </>
+  );
+}
+
+export function SceneRig({
+  cameraPreset,
+  cameraTrigger,
+  lighting,
+}: SceneRigProps) {
+  const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  const { camera } = useThree();
+
+  const animatingRef = useRef(false);
+  const desiredPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.pos));
+  const desiredTarget = useRef(new THREE.Vector3(...CAMERA_PRESETS.overview.target));
+
+  useEffect(() => {
+    const preset = CAMERA_PRESETS[cameraPreset];
+    desiredPos.current.set(...preset.pos);
+    desiredTarget.current.set(...preset.target);
+    animatingRef.current = true;
+  }, [cameraPreset, cameraTrigger]);
+
+  useFrame((_, delta) => {
+    if (!animatingRef.current || !controlsRef.current) return;
+    const t = Math.min(1, delta * 5.5);
+    camera.position.lerp(desiredPos.current, t);
+    controlsRef.current.target.lerp(desiredTarget.current, t);
+    controlsRef.current.update();
+
+    if (
+      camera.position.distanceTo(desiredPos.current) < 0.015 &&
+      controlsRef.current.target.distanceTo(desiredTarget.current) < 0.015
+    ) {
+      animatingRef.current = false;
+    }
+  });
+
+  return (
+    <>
+      <OrbitControls
+        ref={controlsRef}
+        makeDefault
+        enableDamping
+        dampingFactor={0.07}
+        minDistance={0.8}
+        maxDistance={7.5}
+        maxPolarAngle={Math.PI / 2 - 0.03}
+        onStart={() => {
+          animatingRef.current = false;
+        }}
+      />
+
+      <RoomLighting lighting={lighting} />
     </>
   );
 }

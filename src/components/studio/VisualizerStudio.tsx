@@ -1,12 +1,17 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
+  AlertCircle,
+  Box,
   Camera,
   Check,
+  Eye,
   Grid3X3,
   Layers,
+  Loader2,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -23,6 +28,10 @@ import {
   VARMORA_TILES,
 } from '@/data/tiles';
 import {
+  buildBathroomHotspots,
+  getRoomCameraPosition,
+} from '@/lib/three/panoramaGenerator';
+import {
   deserializeSceneConfig,
   isTileCompatibleWithSurface,
   serializeSceneConfig,
@@ -30,12 +39,14 @@ import {
 import {
   CameraPreset,
   LightingPreset,
+  PanoramaMetadata,
   SceneConfig,
   SurfaceFinish,
   SurfaceId,
   TileArrangement,
   TileProduct,
   TileRotationDeg,
+  ViewMode,
 } from '@/types/scene';
 
 const BathroomCanvas = dynamic(
@@ -50,7 +61,30 @@ const BathroomCanvas = dynamic(
   }
 );
 
+const Immersive360Viewer = dynamic(
+  () => import('@/components/three/Immersive360Viewer').then((m) => m.Immersive360Viewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-[#121316] text-sm text-zinc-400">
+        Initializing 360° Panorama Viewer…
+      </div>
+    ),
+  }
+);
+
+const RoomPanoramaCapture = dynamic(
+  () => import('@/components/three/RoomPanoramaCapture').then((m) => m.RoomPanoramaCapture),
+  { ssr: false }
+);
+
 const STORAGE_KEY = 'varmora-phase0-bathroom-scene-v1';
+const PANORAMA_META_KEY = 'varmora-phase0-panorama-meta-v1';
+
+const PANORAMA_RESOLUTIONS = [
+  { label: 'Preview (2048×1024)', width: 2048, height: 1024 },
+  { label: 'Standard (4096×2048)', width: 4096, height: 2048 },
+];
 
 const FINISH_OPTIONS: { value: SurfaceFinish; label: string }[] = [
   { value: 'high_gloss', label: 'High Gloss' },
@@ -88,6 +122,7 @@ const LIGHTING_OPTIONS: { value: LightingPreset; label: string }[] = [
 
 export function VisualizerStudio() {
   const [scene, setScene] = useState<SceneConfig>(() => createDefaultBathroomScene());
+  const [viewMode, setViewMode] = useState<ViewMode>('360');
   const [selectedSurface, setSelectedSurface] = useState<SurfaceId>('floor');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('overview');
   const [cameraTrigger, setCameraTrigger] = useState(0);
@@ -96,8 +131,44 @@ export function VisualizerStudio() {
   const [collectionFilter, setCollectionFilter] = useState<string>('all');
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
 
-  // Restore saved scene from localStorage on mount
+  // Panorama generation & version synchronization state
+  const [sceneVersion, setSceneVersion] = useState<number>(1);
+  const [panoramaUrl, setPanoramaUrl] = useState<string | null>(null);
+  const [panoramaMeta, setPanoramaMeta] = useState<PanoramaMetadata | null>(null);
+  const [panoResIndex, setPanoResIndex] = useState<number>(1); // Default 4096x2048
+  const [isGeneratingPano, setIsGeneratingPano] = useState<boolean>(false);
+  const [panoProgress, setPanoProgress] = useState<number>(0);
+  const [captureTargetVersion, setCaptureTargetVersion] = useState<number>(1);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasInitializedRef = useRef(false);
+
+  const selectedPanoRes = PANORAMA_RESOLUTIONS[panoResIndex] ?? PANORAMA_RESOLUTIONS[1];
+  const cameraPosition = useMemo(
+    () => getRoomCameraPosition(scene.roomTemplateId),
+    [scene.roomTemplateId]
+  );
+  const hotspots = useMemo(
+    () => buildBathroomHotspots(scene, cameraPosition),
+    [scene, cameraPosition]
+  );
+
+  const startPanoramaGeneration = useCallback(
+    (targetVersion: number) => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = setTimeout(() => {
+        setCaptureTargetVersion(targetVersion);
+        setPanoProgress(10);
+        setIsGeneratingPano(true);
+      }, 150);
+    },
+    []
+  );
+
+  // Restore saved scene from localStorage on mount & generate initial 360° panorama
   useEffect(() => {
+    let restoredVersion = 1;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -106,10 +177,29 @@ export function VisualizerStudio() {
           setScene(parsed);
         }
       }
+      const savedMeta = localStorage.getItem(PANORAMA_META_KEY);
+      if (savedMeta) {
+        const parsedMeta = JSON.parse(savedMeta) as { version?: number };
+        if (typeof parsedMeta?.version === 'number') {
+          restoredVersion = parsedMeta.version;
+          setSceneVersion(restoredVersion);
+        }
+      }
     } catch {
       // ignore storage errors
     }
-  }, []);
+    hasInitializedRef.current = true;
+    startPanoramaGeneration(restoredVersion);
+
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [startPanoramaGeneration]);
+
+  const isPanoramaOutdated =
+    panoramaMeta !== null && panoramaMeta.version !== sceneVersion;
 
   const currentSurfaceDef = useMemo(
     () => BATHROOM_SURFACES.find((s) => s.id === selectedSurface) ?? BATHROOM_SURFACES[0],
@@ -153,6 +243,7 @@ export function VisualizerStudio() {
       },
       updatedAt: new Date().toISOString(),
     }));
+    setSceneVersion((v) => v + 1);
   };
 
   const handleApplyTile = (tile: TileProduct) => {
@@ -168,6 +259,10 @@ export function VisualizerStudio() {
   const handleSaveLocal = () => {
     try {
       localStorage.setItem(STORAGE_KEY, serializeSceneConfig(scene));
+      localStorage.setItem(
+        PANORAMA_META_KEY,
+        JSON.stringify({ version: sceneVersion })
+      );
       setSaveNotice('Design saved');
       setTimeout(() => setSaveNotice(null), 2200);
     } catch {
@@ -177,14 +272,18 @@ export function VisualizerStudio() {
 
   const handleReset = () => {
     const fresh = createDefaultBathroomScene();
+    const nextVersion = sceneVersion + 1;
     setScene(fresh);
+    setSceneVersion(nextVersion);
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PANORAMA_META_KEY);
     } catch {
       // ignore
     }
     setCameraPreset('overview');
     setCameraTrigger((c) => c + 1);
+    startPanoramaGeneration(nextVersion);
     setSaveNotice('Reset to default');
     setTimeout(() => setSaveNotice(null), 2000);
   };
@@ -213,10 +312,72 @@ export function VisualizerStudio() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="hidden md:flex items-center gap-2 rounded-md border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs text-zinc-300">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>Modern Master Bathroom · 3.6 × 3.0 m</span>
+          {/* Dual View Mode Switch: 360° View (Default) | 3D Editor */}
+          <div
+            role="group"
+            aria-label="View mode"
+            className="flex items-center rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('360')}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                viewMode === '360'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              360° View
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('editor')}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
+                viewMode === 'editor'
+                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
+                  : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              <Box className="h-3.5 w-3.5" />
+              3D Editor
+            </button>
           </div>
+
+          {/* Panorama Resolution Selector */}
+          <select
+            aria-label="Panorama resolution"
+            value={panoResIndex}
+            onChange={(e) => setPanoResIndex(Number(e.target.value))}
+            className="hidden lg:block rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[11px] text-zinc-300 outline-none focus:border-blue-500"
+          >
+            {PANORAMA_RESOLUTIONS.map((res, idx) => (
+              <option key={res.label} value={idx}>
+                {res.label}
+              </option>
+            ))}
+          </select>
+
+          {/* Refresh 360° Preview */}
+          <button
+            type="button"
+            disabled={isGeneratingPano}
+            onClick={() => startPanoramaGeneration(sceneVersion)}
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition cursor-pointer disabled:opacity-60 ${
+              isPanoramaOutdated
+                ? 'bg-blue-600 text-white hover:bg-blue-500 shadow-lg shadow-blue-900/30'
+                : 'border border-zinc-700 bg-zinc-800/80 text-zinc-200 hover:bg-zinc-700'
+            }`}
+          >
+            {isGeneratingPano ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {isGeneratingPano ? `Rendering ${panoProgress}%` : 'Refresh 360° Preview'}
+            </span>
+          </button>
 
           {saveNotice && (
             <span className="flex items-center gap-1 rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 text-xs text-emerald-300">
@@ -231,7 +392,7 @@ export function VisualizerStudio() {
             className="flex items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-medium text-zinc-950 transition hover:bg-amber-400 cursor-pointer"
           >
             <Save className="h-3.5 w-3.5" />
-            Save Design
+            <span className="hidden md:inline">Save Design</span>
           </button>
 
           <button
@@ -241,132 +402,235 @@ export function VisualizerStudio() {
             className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800/80 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Reset</span>
+            <span className="hidden xl:inline">Reset</span>
           </button>
         </div>
       </header>
 
       {/* ==================== MAIN WORKSPACE ==================== */}
       <div className="relative flex flex-1 overflow-hidden">
-        {/* 3D VIEWPORT */}
-        <main className="relative flex-1 overflow-hidden">
-          <BathroomCanvas
-            scene={scene}
-            selectedSurface={selectedSurface}
-            onSelectSurface={setSelectedSurface}
-            cameraPreset={cameraPreset}
-            cameraTrigger={cameraTrigger}
-          />
-
-          {/* FLOATING SURFACE SELECTOR (TOP LEFT) */}
-          <aside
-            aria-label="Room Surfaces"
-            className="pointer-events-auto absolute top-4 left-4 z-10 w-56 rounded-xl border border-zinc-800/90 bg-[#151619]/88 p-2.5 backdrop-blur-md shadow-2xl"
-          >
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                <Layers className="h-3.5 w-3.5 text-amber-400" />
-                Surfaces
-              </span>
-              <span className="text-[10px] text-zinc-500">Click 3D or list</span>
-            </div>
-            <div className="space-y-1">
-              {BATHROOM_SURFACES.map((surface) => {
-                const cfg = scene.surfaces[surface.id];
-                const tile = VARMORA_TILES.find((t) => t.id === cfg.tileId);
-                const isActive = selectedSurface === surface.id;
-                return (
-                  <button
-                    key={surface.id}
-                    type="button"
-                    onClick={() => setSelectedSurface(surface.id)}
-                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
-                      isActive
-                        ? 'bg-amber-500/15 text-amber-200 border border-amber-500/40'
-                        : 'text-zinc-300 hover:bg-zinc-800/70 border border-transparent'
-                    }`}
-                  >
-                    <div className="min-w-0 pr-2">
-                      <div className="font-medium truncate">{surface.label}</div>
-                      <div className="text-[10px] text-zinc-400 truncate">
-                        {tile?.name ?? cfg.tileId}
+        {/* VIEWPORT */}
+        <main className="relative flex-1 overflow-hidden p-2 sm:p-3 bg-[#111214]">
+          {viewMode === '360' ? (
+            <div className="relative h-full w-full">
+              <Immersive360Viewer
+                panoramaUrl={panoramaUrl}
+                hotspots={hotspots}
+                onHotspotSelect={(h) => {
+                  if (h.surfaceId) setSelectedSurface(h.surfaceId);
+                }}
+                statusBadge={
+                  <div className="flex flex-col items-end gap-1.5">
+                    {isPanoramaOutdated && (
+                      <button
+                        type="button"
+                        onClick={() => startPanoramaGeneration(sceneVersion)}
+                        className="flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-md shadow-lg hover:bg-amber-500/30 cursor-pointer"
+                      >
+                        <AlertCircle className="h-3.5 w-3.5" />
+                        Design updated · Refresh 360° Preview
+                      </button>
+                    )}
+                    {panoramaMeta && (
+                      <div className="rounded-lg border border-zinc-800/90 bg-zinc-950/75 px-2.5 py-1 text-[10px] text-zinc-300 backdrop-blur-md">
+                        Scene v{panoramaMeta.version} ·{' '}
+                        {panoramaMeta.resolution.width}×{panoramaMeta.resolution.height} ·{' '}
+                        {new Date(panoramaMeta.generatedAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
                       </div>
-                    </div>
-                    <span
-                      className="h-4 w-4 shrink-0 rounded border border-zinc-600"
-                      style={{ backgroundColor: tile?.swatchHex ?? '#ccc' }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-
-          {/* FLOATING CAMERA & LIGHTING DOCK (BOTTOM CENTER) */}
-          <div className="pointer-events-auto absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800/90 bg-[#151619]/90 px-3 py-2 backdrop-blur-md shadow-2xl max-w-[95%]">
-            <div className="flex items-center gap-1 pr-2 border-r border-zinc-800">
-              <Camera className="h-3.5 w-3.5 text-zinc-400 mr-1" />
-              {CAMERA_OPTIONS.map((cam) => (
-                <button
-                  key={cam.value}
-                  type="button"
-                  onClick={() => {
-                    setCameraPreset(cam.value);
-                    setCameraTrigger((c) => c + 1);
-                  }}
-                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
-                    cameraPreset === cam.value
-                      ? 'bg-zinc-100 text-zinc-950'
-                      : 'text-zinc-300 hover:bg-zinc-800'
-                  }`}
-                >
-                  {cam.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <Sun className="h-3.5 w-3.5 text-amber-400" />
-              {LIGHTING_OPTIONS.map((light) => (
-                <button
-                  key={light.value}
-                  type="button"
-                  onClick={() =>
-                    setScene((prev) => ({
-                      ...prev,
-                      lighting: { ...prev.lighting, preset: light.value },
-                    }))
-                  }
-                  className={`rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
-                    scene.lighting.preset === light.value
-                      ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                      : 'text-zinc-300 hover:bg-zinc-800 border border-transparent'
-                  }`}
-                >
-                  {light.label}
-                </button>
-              ))}
-              <input
-                type="range"
-                aria-label="Lighting intensity"
-                min={0.4}
-                max={1.6}
-                step={0.05}
-                value={scene.lighting.intensity}
-                onChange={(e) =>
-                  setScene((prev) => ({
-                    ...prev,
-                    lighting: { ...prev.lighting, intensity: parseFloat(e.target.value) },
-                  }))
+                    )}
+                  </div>
                 }
-                className="ml-1 w-16 accent-amber-400 cursor-pointer"
               />
+
+              {isGeneratingPano && (
+                <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2.5 rounded-xl bg-zinc-950/65 backdrop-blur-sm">
+                  <Loader2 className="h-7 w-7 animate-spin text-blue-400" />
+                  <div className="text-xs font-medium text-zinc-100">
+                    Generating 360° Room Panorama ({selectedPanoRes.width}×
+                    {selectedPanoRes.height})… {panoProgress}%
+                  </div>
+                  <div className="h-1.5 w-48 overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className="h-full bg-blue-500 transition-all duration-200"
+                      style={{ width: `${panoProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            <div className="relative h-full w-full overflow-hidden rounded-xl border border-zinc-800">
+              <BathroomCanvas
+                scene={scene}
+                selectedSurface={selectedSurface}
+                onSelectSurface={setSelectedSurface}
+                cameraPreset={cameraPreset}
+                cameraTrigger={cameraTrigger}
+              />
+
+              {isPanoramaOutdated && (
+                <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2 rounded-lg border border-blue-500/40 bg-zinc-950/88 px-3 py-1.5 text-xs text-blue-200 backdrop-blur-md shadow-xl">
+                  <span>360° preview outdated</span>
+                  <button
+                    type="button"
+                    disabled={isGeneratingPano}
+                    onClick={() => startPanoramaGeneration(sceneVersion)}
+                    className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-500 cursor-pointer"
+                  >
+                    {isGeneratingPano ? `${panoProgress}%` : 'Refresh 360°'}
+                  </button>
+                </div>
+              )}
+
+              {/* FLOATING SURFACE SELECTOR (TOP LEFT) */}
+              <aside
+                aria-label="Room Surfaces"
+                className="pointer-events-auto absolute top-4 left-4 z-10 w-56 rounded-xl border border-zinc-800/90 bg-[#151619]/88 p-2.5 backdrop-blur-md shadow-2xl"
+              >
+                <div className="mb-2 flex items-center justify-between px-1">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <Layers className="h-3.5 w-3.5 text-amber-400" />
+                    Surfaces
+                  </span>
+                  <span className="text-[10px] text-zinc-500">Click 3D or list</span>
+                </div>
+                <div className="space-y-1">
+                  {BATHROOM_SURFACES.map((surface) => {
+                    const cfg = scene.surfaces[surface.id];
+                    const tile = VARMORA_TILES.find((t) => t.id === cfg.tileId);
+                    const isActive = selectedSurface === surface.id;
+                    return (
+                      <button
+                        key={surface.id}
+                        type="button"
+                        onClick={() => setSelectedSurface(surface.id)}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition cursor-pointer ${
+                          isActive
+                            ? 'bg-amber-500/15 text-amber-200 border border-amber-500/40'
+                            : 'text-zinc-300 hover:bg-zinc-800/70 border border-transparent'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <div className="font-medium truncate">{surface.label}</div>
+                          <div className="text-[10px] text-zinc-400 truncate">
+                            {tile?.name ?? cfg.tileId}
+                          </div>
+                        </div>
+                        <span
+                          className="h-4 w-4 shrink-0 rounded border border-zinc-600"
+                          style={{ backgroundColor: tile?.swatchHex ?? '#ccc' }}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              {/* FLOATING CAMERA & LIGHTING DOCK (BOTTOM CENTER) */}
+              <div className="pointer-events-auto absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl border border-zinc-800/90 bg-[#151619]/90 px-3 py-2 backdrop-blur-md shadow-2xl max-w-[95%]">
+                <div className="flex items-center gap-1 pr-2 border-r border-zinc-800">
+                  <Camera className="h-3.5 w-3.5 text-zinc-400 mr-1" />
+                  {CAMERA_OPTIONS.map((cam) => (
+                    <button
+                      key={cam.value}
+                      type="button"
+                      onClick={() => {
+                        setCameraPreset(cam.value);
+                        setCameraTrigger((c) => c + 1);
+                      }}
+                      className={`rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                        cameraPreset === cam.value
+                          ? 'bg-zinc-100 text-zinc-950'
+                          : 'text-zinc-300 hover:bg-zinc-800'
+                      }`}
+                    >
+                      {cam.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                  {LIGHTING_OPTIONS.map((light) => (
+                    <button
+                      key={light.value}
+                      type="button"
+                      onClick={() => {
+                        setScene((prev) => ({
+                          ...prev,
+                          lighting: { ...prev.lighting, preset: light.value },
+                        }));
+                        setSceneVersion((v) => v + 1);
+                      }}
+                      className={`rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                        scene.lighting.preset === light.value
+                          ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
+                          : 'text-zinc-300 hover:bg-zinc-800 border border-transparent'
+                      }`}
+                    >
+                      {light.label}
+                    </button>
+                  ))}
+                  <input
+                    type="range"
+                    aria-label="Lighting intensity"
+                    min={0.4}
+                    max={1.6}
+                    step={0.05}
+                    value={scene.lighting.intensity}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      setScene((prev) => ({
+                        ...prev,
+                        lighting: { ...prev.lighting, intensity: val },
+                      }));
+                      setSceneVersion((v) => v + 1);
+                    }}
+                    className="ml-1 w-16 accent-amber-400 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Offscreen 3D Room -> Equirectangular 360° Panorama Generator */}
+          {isGeneratingPano && (
+            <RoomPanoramaCapture
+              scene={scene}
+              width={selectedPanoRes.width}
+              height={selectedPanoRes.height}
+              cameraPosition={cameraPosition}
+              onProgress={setPanoProgress}
+              onComplete={(dataUrl) => {
+                setPanoramaUrl(dataUrl);
+                setPanoramaMeta({
+                  version: captureTargetVersion,
+                  generatedAt: new Date().toISOString(),
+                  resolution: {
+                    width: selectedPanoRes.width,
+                    height: selectedPanoRes.height,
+                  },
+                  isOutdated: captureTargetVersion !== sceneVersion,
+                  cameraPosition,
+                });
+                setIsGeneratingPano(false);
+                setPanoProgress(0);
+              }}
+              onError={() => {
+                setIsGeneratingPano(false);
+                setPanoProgress(0);
+              }}
+            />
+          )}
         </main>
 
-        {/* ==================== RIGHT PRODUCT & MATERIAL INSPECTOR ==================== */}
-        <aside className="flex w-[340px] lg:w-[390px] shrink-0 flex-col border-l border-zinc-800/80 bg-[#151619]">
+        {/* ==================== RIGHT PRODUCT & MATERIAL INSPECTOR (3D EDITOR MODE) ==================== */}
+        {viewMode === 'editor' && (
+          <aside className="flex w-[340px] lg:w-[390px] shrink-0 flex-col border-l border-zinc-800/80 bg-[#151619]">
           {/* Active Surface Summary */}
           <div className="border-b border-zinc-800/80 p-4">
             <div className="flex items-center justify-between">
@@ -889,6 +1153,7 @@ export function VisualizerStudio() {
             )}
           </div>
         </aside>
+        )}
       </div>
     </div>
   );

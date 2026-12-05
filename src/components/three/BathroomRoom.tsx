@@ -7,8 +7,8 @@ import { SceneConfig, SurfaceId } from '@/types/scene';
 
 interface BathroomRoomProps {
   scene: SceneConfig;
-  selectedSurface: SurfaceId;
-  onSelectSurface: (surfaceId: SurfaceId) => void;
+  selectedSurface: SurfaceId | null;
+  onSelectSurface?: (surfaceId: SurfaceId) => void;
 }
 
 export function BathroomRoom({
