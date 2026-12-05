@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCustomWalkthroughShots,
   computeWallGeometry,
+  convertDesignToShape,
   createCustomRoomDesign,
+  formatLength,
+  getDefaultOpeningSpec,
   resizePerimeterWalls,
   splitWallWithOpenings,
 } from '../roomGeometry';
@@ -82,6 +85,20 @@ describe('Custom Design Module Geometry & Workflow', () => {
     expect(resized.walls.find((w) => w.id === 'partition-1')).toBeDefined();
 
     const shots = buildCustomWalkthroughShots(resized);
-    expect(shots).toHaveLength(6);
+    expect(shots).toHaveLength(8);
+  });
+
+  it('converts room shape to L-shape polygon with 6 perimeter walls and formats imperial units', () => {
+    const design = createCustomRoomDesign('bathroom', 3.6, 3.0, 2.9);
+    const lShape = convertDesignToShape(design, 'l_shape');
+    expect(lShape.roomShape).toBe('l_shape');
+    expect(lShape.floorPolygon).toHaveLength(6);
+    expect(lShape.walls).toHaveLength(6);
+
+    expect(formatLength(3.6, 'm')).toBe('3.60 m');
+    expect(formatLength(3.048, 'ft')).toBe(`10' 0"`);
+
+    expect(getDefaultOpeningSpec('double_door').widthM).toBe(1.5);
+    expect(getDefaultOpeningSpec('floor_to_ceiling_window').sillHeightM).toBe(0.05);
   });
 });

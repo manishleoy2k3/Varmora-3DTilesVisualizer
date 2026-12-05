@@ -12,9 +12,44 @@ export type DesignModuleType = 'predefined_template' | 'custom_design';
 
 export type CustomRoomType = 'bathroom' | 'bedroom' | 'living' | 'kitchen';
 
-export type CustomEditorTool = 'select' | 'draw_wall' | 'add_door' | 'add_window';
+export type MeasurementUnit = 'm' | 'ft';
+
+export type RoomShapeType = 'rectangle' | 'square' | 'l_shape' | 'polygon';
+
+export type CustomEditorTool =
+  | 'select'
+  | 'draw_wall'
+  | 'draw_polygon'
+  | 'add_door'
+  | 'add_double_door'
+  | 'add_sliding_door'
+  | 'add_window'
+  | 'add_full_window'
+  | 'add_glass_partition'
+  | 'add_archway';
 
 export type CustomViewMode = 'orbit' | 'first_person' | 'walkthrough';
+
+export type OpeningType =
+  | 'door'
+  | 'single_door'
+  | 'double_door'
+  | 'sliding_door'
+  | 'window'
+  | 'floor_to_ceiling_window'
+  | 'glass_partition'
+  | 'open_archway';
+
+export type OpeningDirection =
+  | 'inward_left'
+  | 'inward_right'
+  | 'outward_left'
+  | 'outward_right';
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
 
 export interface CustomSurfaceConfig {
   tileId: string;
@@ -40,22 +75,22 @@ export interface CustomWall {
   thicknessM: number;
   heightM: number;
   isPartition?: boolean;
-  /** Which side of the wall is primary interior face ('left' | 'right' | 'both') */
   tileSide?: 'inner' | 'both';
   surfaceConfig: CustomSurfaceConfig;
 }
 
 export interface CustomOpening {
   id: string;
-  type: 'door' | 'window';
+  type: OpeningType;
   wallId: string;
   /** Distance in meters from wall start (x1, y1) to center of opening */
   offsetAlongWallM: number;
   widthM: number;
   heightM: number;
-  /** Height from floor to bottom of opening (0 for doors, ~1.0m for windows) */
+  /** Height from floor to bottom of opening (0 for doors/archways, ~1.0m for windows) */
   sillHeightM: number;
   swingDirection?: 'inward' | 'outward';
+  openingDirection?: OpeningDirection;
 }
 
 export interface CustomFurnitureItem {
@@ -70,6 +105,8 @@ export interface CustomFurnitureItem {
   y?: number;
   rotationYDeg: number;
   scale: number;
+  attachment?: 'floor' | 'wall' | 'ceiling';
+  visible?: boolean;
   variants: {
     metal?: string;
     wood?: string;
@@ -83,9 +120,13 @@ export interface CustomDesignConfig {
   moduleType: 'custom_design';
   name: string;
   roomType: CustomRoomType;
+  roomShape?: RoomShapeType;
+  unit?: MeasurementUnit;
   widthM: number;
   depthM: number;
   heightM: number;
+  /** Closed polygon vertices in meters (clockwise/CCW in XZ plane) */
+  floorPolygon?: Point2D[];
   walls: CustomWall[];
   openings: CustomOpening[];
   floorSurface: CustomSurfaceConfig;

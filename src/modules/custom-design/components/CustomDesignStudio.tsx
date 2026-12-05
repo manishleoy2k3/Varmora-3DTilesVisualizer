@@ -31,7 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { AMBIANCE_PRESETS } from '@/data/ambiances';
-import { ASSET_LIBRARY, getAssetById } from '@/data/assets';
+import { ASSET_LIBRARY, MATERIAL_VARIANTS, getAssetById } from '@/data/assets';
 import {
   getFinishMaterialDefaults,
   GROUT_COLOR_PRESETS,
@@ -46,7 +46,10 @@ import {
   TileRotationDeg,
 } from '@/types/scene';
 import {
+  computeWallGeometry,
+  convertDesignToShape,
   createCustomRoomDesign,
+  formatLength,
   resizePerimeterWalls,
 } from '../roomGeometry';
 import {
@@ -82,8 +85,48 @@ type WorkspaceLayoutMode = '2d' | '3d' | 'split';
 type SidebarTab = 'layout' | 'tiles' | 'ambiance';
 
 export function CustomDesignStudio() {
-  const [design, setDesign] = useState<CustomDesignConfig>(() => loadActiveCustomDesign());
+  const [design, setDesignState] = useState<CustomDesignConfig>(() => loadActiveCustomDesign());
+  const [undoStack, setUndoStack] = useState<CustomDesignConfig[]>([]);
+  const [redoStack, setRedoStack] = useState<CustomDesignConfig[]>([]);
   const [savedDesigns, setSavedDesigns] = useState<CustomDesignConfig[]>([]);
+
+  const setDesign = useCallback(
+    (updater: CustomDesignConfig | ((prev: CustomDesignConfig) => CustomDesignConfig)) => {
+      setDesignState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (next !== prev) {
+          setUndoStack((u) => [...u.slice(-29), prev]);
+          setRedoStack([]);
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setDesignState((curr) => {
+        setRedoStack((r) => [...r, curr]);
+        return previous;
+      });
+      return u.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const next = r[r.length - 1];
+      setDesignState((curr) => {
+        setUndoStack((u) => [...u, curr]);
+        return next;
+      });
+      return r.slice(0, -1);
+    });
+  }, []);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceLayoutMode>('split');
   const [viewMode, setViewMode] = useState<CustomViewMode>('orbit');
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('layout');
@@ -530,6 +573,35 @@ export function CustomDesignStudio() {
                         }`}
                       >
                         {rt}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Room Shape */}
+                <section className="space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Room Shape
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'rectangle', label: 'Rectangle' },
+                        { id: 'square', label: 'Square' },
+                        { id: 'l_shape', label: 'L-Shape' },
+                      ] as const
+                    ).map((sh) => (
+                      <button
+                        key={sh.id}
+                        type="button"
+                        onClick={() => setDesign((prev) => convertDesignToShape(prev, sh.id))}
+                        className={`rounded-lg border px-2 py-1.5 text-center text-[11px] transition ${
+                          (design.roomShape ?? 'rectangle') === sh.id
+                            ? 'border-[#d4a359] bg-[#d4a359]/15 text-[#f4d49e]'
+                            : 'border-white/10 bg-black/30 text-zinc-300 hover:bg-white/5'
+                        }`}
+                      >
+                        {sh.label}
                       </button>
                     ))}
                   </div>
@@ -996,6 +1068,11 @@ export function CustomDesignStudio() {
                 onSelectOpening={setSelectedOpeningId}
                 onUpdateDesign={setDesign}
                 onDropAssetAt={addFurnitureItem}
+                canUndo={undoStack.length > 0}
+                canRedo={redoStack.length > 0}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onResetRoom={() => handleRoomTypeChange(design.roomType)}
               />
             </div>
           )}
@@ -1018,6 +1095,335 @@ export function CustomDesignStudio() {
             </div>
           )}
         </main>
+
+        {/* Right CAD Properties Inspector */}
+        <aside className="hidden w-72 shrink-0 flex-col border-l border-white/10 bg-[#14151b] lg:flex">
+          <div className="border-b border-white/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Properties Inspector
+          </div>
+          <div className="flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
+            {(() => {
+              const selFurniture = design.furniture.find(
+                (f) => f.instanceId === selectedFurnitureId
+              );
+              const selOpening = design.openings.find((o) => o.id === selectedOpeningId);
+              const selWall = design.walls.find((w) => w.id === selectedWallId);
+
+              if (selFurniture) {
+                const meta = getAssetById(selFurniture.assetId);
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-[10px] uppercase text-[#d4a359]">Selected Fixture</div>
+                      <div className="text-sm font-semibold text-zinc-100">{selFurniture.label}</div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">X Position (m)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          value={selFurniture.x}
+                          onChange={(e) => {
+                            const x = Number(e.target.value) || 0;
+                            setDesign((prev) => ({
+                              ...prev,
+                              furniture: prev.furniture.map((f) =>
+                                f.instanceId === selFurniture.instanceId ? { ...f, x } : f
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">Z Position (m)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          value={selFurniture.z}
+                          onChange={(e) => {
+                            const z = Number(e.target.value) || 0;
+                            setDesign((prev) => ({
+                              ...prev,
+                              furniture: prev.furniture.map((f) =>
+                                f.instanceId === selFurniture.instanceId ? { ...f, z } : f
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">Rotation (°)</span>
+                        <input
+                          type="number"
+                          step="15"
+                          value={selFurniture.rotationYDeg}
+                          onChange={(e) => {
+                            const rot = Number(e.target.value) || 0;
+                            setDesign((prev) => ({
+                              ...prev,
+                              furniture: prev.furniture.map((f) =>
+                                f.instanceId === selFurniture.instanceId
+                                  ? { ...f, rotationYDeg: rot }
+                                  : f
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">Scale</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.6"
+                          max="1.5"
+                          value={selFurniture.scale}
+                          onChange={(e) => {
+                            const scale = Math.max(0.5, Math.min(1.6, Number(e.target.value) || 1));
+                            setDesign((prev) => ({
+                              ...prev,
+                              furniture: prev.furniture.map((f) =>
+                                f.instanceId === selFurniture.instanceId ? { ...f, scale } : f
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                    </div>
+
+                    {meta?.materialVariants.metal && meta.materialVariants.metal.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-[10px] text-zinc-400">Metal Finish</span>
+                        <select
+                          value={selFurniture.variants.metal ?? ''}
+                          onChange={(e) => {
+                            const metal = e.target.value;
+                            setDesign((prev) => ({
+                              ...prev,
+                              furniture: prev.furniture.map((f) =>
+                                f.instanceId === selFurniture.instanceId
+                                  ? { ...f, variants: { ...f.variants, metal } }
+                                  : f
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/60 px-2 py-1 text-zinc-100"
+                        >
+                          {meta.materialVariants.metal.map((vid) => (
+                            <option key={vid} value={vid}>
+                              {MATERIAL_VARIANTS[vid]?.label ?? vid}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    {meta?.materialVariants.wood && meta.materialVariants.wood.length > 0 && (
+                      <label className="block space-y-1">
+                        <span className="text-[10px] text-zinc-400">Wood / Cabinet Finish</span>
+                        <select
+                          value={selFurniture.variants.wood ?? ''}
+                          onChange={(e) => {
+                            const wood = e.target.value;
+                            setDesign((prev) => ({
+                              ...prev,
+                              furniture: prev.furniture.map((f) =>
+                                f.instanceId === selFurniture.instanceId
+                                  ? { ...f, variants: { ...f.variants, wood } }
+                                  : f
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/60 px-2 py-1 text-zinc-100"
+                        >
+                          {meta.materialVariants.wood.map((vid) => (
+                            <option key={vid} value={vid}>
+                              {MATERIAL_VARIANTS[vid]?.label ?? vid}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              }
+
+              if (selOpening) {
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-[10px] uppercase text-[#d4a359]">Selected Opening</div>
+                      <div className="text-sm font-semibold capitalize text-zinc-100">
+                        {selOpening.type.replace(/_/g, ' ')}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">Width (m)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.5"
+                          max="3.5"
+                          value={selOpening.widthM}
+                          onChange={(e) => {
+                            const widthM = Math.max(0.4, Number(e.target.value) || 0.9);
+                            setDesign((prev) => ({
+                              ...prev,
+                              openings: prev.openings.map((o) =>
+                                o.id === selOpening.id ? { ...o, widthM } : o
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">Height (m)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.5"
+                          max={design.heightM}
+                          value={selOpening.heightM}
+                          onChange={(e) => {
+                            const heightM = Math.max(0.4, Number(e.target.value) || 2.1);
+                            setDesign((prev) => ({
+                              ...prev,
+                              openings: prev.openings.map((o) =>
+                                o.id === selOpening.id ? { ...o, heightM } : o
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">Sill Height (m)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0"
+                          max="2"
+                          value={selOpening.sillHeightM}
+                          onChange={(e) => {
+                            const sillHeightM = Math.max(0, Number(e.target.value) || 0);
+                            setDesign((prev) => ({
+                              ...prev,
+                              openings: prev.openings.map((o) =>
+                                o.id === selOpening.id ? { ...o, sillHeightM } : o
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="text-[10px] text-zinc-400">From Corner (m)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.2"
+                          value={selOpening.offsetAlongWallM}
+                          onChange={(e) => {
+                            const offsetAlongWallM = Math.max(0.2, Number(e.target.value) || 0.5);
+                            setDesign((prev) => ({
+                              ...prev,
+                              openings: prev.openings.map((o) =>
+                                o.id === selOpening.id ? { ...o, offsetAlongWallM } : o
+                              ),
+                            }));
+                          }}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-zinc-100"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (selWall) {
+                const geom = computeWallGeometry(selWall);
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-[10px] uppercase text-[#d4a359]">Selected Wall</div>
+                      <div className="text-sm font-semibold text-zinc-100">{selWall.label}</div>
+                    </div>
+                    <div className="space-y-1.5 rounded-lg border border-white/10 bg-black/30 p-2.5 text-[11px] text-zinc-300">
+                      <div className="flex justify-between">
+                        <span className="text-zinc-400">Length</span>
+                        <span>{formatLength(geom.lengthM, design.unit ?? 'm')}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-400">Height</span>
+                        <span>{formatLength(selWall.heightM, design.unit ?? 'm')}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-zinc-400">Thickness</span>
+                        <span>{(selWall.thicknessM * 100).toFixed(0)} cm</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSurfaceKey(selWall.id);
+                        setSidebarTab('tiles');
+                      }}
+                      className="w-full rounded-lg bg-[#d4a359] py-2 text-xs font-semibold text-black hover:bg-[#e2b56c]"
+                    >
+                      Customize Wall Varmora Tile
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-3 text-zinc-400">
+                  <div className="rounded-lg border border-white/10 bg-black/30 p-3">
+                    <div className="font-semibold text-zinc-200">Room Summary</div>
+                    <div className="mt-2 space-y-1 text-[11px]">
+                      <div className="flex justify-between">
+                        <span>Shape</span>
+                        <span className="capitalize text-zinc-200">
+                          {(design.roomShape ?? 'rectangle').replace('_', ' ')}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Dimensions</span>
+                        <span className="text-zinc-200">
+                          {formatLength(design.widthM, design.unit ?? 'm')} ×{' '}
+                          {formatLength(design.depthM, design.unit ?? 'm')}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Walls / Partitions</span>
+                        <span className="text-zinc-200">{design.walls.length}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Openings</span>
+                        <span className="text-zinc-200">{design.openings.length}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Placed Fixtures</span>
+                        <span className="text-zinc-200">{design.furniture.length}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed">
+                    Click any wall, door, window, or fixture in 2D or 3D to inspect and edit its
+                    exact dimensions, position, and finish.
+                  </p>
+                </div>
+              );
+            })()}
+          </div>
+        </aside>
       </div>
 
       {/* Saved Custom Designs Modal/Drawer */}
