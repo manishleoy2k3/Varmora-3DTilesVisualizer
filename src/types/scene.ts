@@ -1,3 +1,5 @@
+import type { PlacedAsset } from './asset';
+
 export type SurfaceId =
   | 'floor'
   | 'back_wall'
@@ -97,6 +99,8 @@ export interface LightingConfig {
   preset: LightingPreset;
   intensity: number;
   ambianceId?: string;
+  warmth?: number;
+  envIntensity?: number;
 }
 
 export type RenderQuality =
@@ -166,6 +170,7 @@ export interface SceneConfig {
   roomTemplateId: string;
   surfaces: Record<SurfaceId, SurfaceConfig>;
   lighting: LightingConfig;
+  furniture?: PlacedAsset[];
   updatedAt: string;
 }
 

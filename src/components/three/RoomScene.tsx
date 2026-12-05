@@ -11,6 +11,8 @@ interface RoomSceneProps {
   scene: SceneConfig;
   selectedSurface: SurfaceId | null;
   onSelectSurface?: (surfaceId: SurfaceId) => void;
+  selectedAssetInstanceId?: string | null;
+  onSelectAsset?: (instanceId: string) => void;
   customTiles?: TileProduct[];
 }
 
@@ -341,20 +343,25 @@ export function RoomScene({
   scene,
   selectedSurface,
   onSelectSurface,
+  selectedAssetInstanceId,
+  onSelectAsset,
   customTiles,
 }: RoomSceneProps) {
-  if (scene.roomTemplateId === 'modern-luxury-bathroom') {
+  const template = getRoomTemplateById(scene.roomTemplateId);
+
+  if (template.category === 'bathroom') {
     return (
       <BathroomRoom
         scene={scene}
         selectedSurface={selectedSurface}
         onSelectSurface={onSelectSurface}
+        selectedAssetInstanceId={selectedAssetInstanceId}
+        onSelectAsset={onSelectAsset}
         customTiles={customTiles}
       />
     );
   }
 
-  const template = getRoomTemplateById(scene.roomTemplateId);
   const { width: W, depth: D, height: H } = template.dimensionsM;
   const featureSurface = template.surfaces.find((s) => s.id === 'shower_wall');
   const featureWidth = featureSurface?.widthM ?? 1.8;

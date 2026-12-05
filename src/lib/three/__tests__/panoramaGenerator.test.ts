@@ -7,8 +7,8 @@ import {
 
 describe('Panorama generator helpers', () => {
   it('returns standing eye-level camera position for bathroom template', () => {
-    const pos = getRoomCameraPosition('modern-master-bathroom');
-    expect(pos).toEqual([0.25, 1.55, 0.35]);
+    const pos = getRoomCameraPosition('royal-marble-spa');
+    expect(pos).toEqual([0.35, 1.62, 0.75]);
   });
 
   it('builds spherical hotspots for bathroom surfaces with valid lon/lat bounds', () => {

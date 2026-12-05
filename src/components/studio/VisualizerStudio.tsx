@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic';
 import {
   AlertCircle,
+  Armchair,
   Camera,
   Check,
   Compass,
@@ -34,7 +35,12 @@ import {
   X,
 } from 'lucide-react';
 import { AMBIANCE_PRESETS } from '@/data/ambiances';
-import { ROOM_TEMPLATES, getRoomSurfaces } from '@/data/rooms';
+import {
+  BATHROOM_TILE_COMBINATIONS,
+  getBathroomFurnitureForTemplate,
+} from '@/data/bathroomTemplates';
+import { ROOM_TEMPLATES, getRoomSurfaces, getRoomTemplateById } from '@/data/rooms';
+import { FurniturePanel } from './FurniturePanel';
 import {
   createDefaultBathroomScene,
   getFinishMaterialDefaults,
@@ -152,7 +158,8 @@ export function VisualizerStudio() {
   const [viewMode, setViewMode] = useState<ViewMode>('explore');
   const [presentationMode, setPresentationMode] = useState(false);
   const [selectedSurface, setSelectedSurface] = useState<SurfaceId>('floor');
-  const [activeTab, setActiveTab] = useState<'tiles' | 'layout' | 'material'>('tiles');
+  const [selectedAssetInstanceId, setSelectedAssetInstanceId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'tiles' | 'layout' | 'material' | 'furniture'>('tiles');
   const [searchQuery, setSearchQuery] = useState('');
   const [collectionFilter, setCollectionFilter] = useState<string>('all');
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -469,9 +476,15 @@ export function VisualizerStudio() {
             value={scene.roomTemplateId}
             onChange={(e) => {
               const nextRoomId = e.target.value;
+              const nextTmpl = getRoomTemplateById(nextRoomId);
+              setSelectedAssetInstanceId(null);
               commitScene((prev) => ({
                 ...prev,
                 roomTemplateId: nextRoomId,
+                furniture:
+                  nextTmpl.category === 'bathroom'
+                    ? getBathroomFurnitureForTemplate(nextRoomId)
+                    : undefined,
                 updatedAt: new Date().toISOString(),
               }));
             }}
@@ -729,6 +742,11 @@ export function VisualizerStudio() {
                 viewMode={viewMode}
                 selectedSurface={selectedSurface}
                 onSelectSurface={setSelectedSurface}
+                selectedAssetInstanceId={selectedAssetInstanceId}
+                onSelectAsset={(id) => {
+                  setSelectedAssetInstanceId(id);
+                  setActiveTab('furniture');
+                }}
                 customTiles={customTiles}
                 onCanvasReady={setGlCanvas}
                 exploreFov={exploreFov}
@@ -1186,11 +1204,11 @@ export function VisualizerStudio() {
           </div>
 
           {/* Inspector Tabs */}
-          <div className="grid grid-cols-3 border-b border-zinc-800/80 text-xs font-medium">
+          <div className="grid grid-cols-4 border-b border-zinc-800/80 text-[11px] font-medium">
             <button
               type="button"
               onClick={() => setActiveTab('tiles')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 border-b-2 transition cursor-pointer ${
+              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 transition cursor-pointer ${
                 activeTab === 'tiles'
                   ? 'border-amber-400 text-amber-300 bg-zinc-900/40'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -1202,26 +1220,38 @@ export function VisualizerStudio() {
             <button
               type="button"
               onClick={() => setActiveTab('layout')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 border-b-2 transition cursor-pointer ${
+              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 transition cursor-pointer ${
                 activeTab === 'layout'
                   ? 'border-amber-400 text-amber-300 bg-zinc-900/40'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Sliders className="h-3.5 w-3.5" />
-              Layout & Grout
+              Layout
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('material')}
-              className={`flex items-center justify-center gap-1.5 py-2.5 border-b-2 transition cursor-pointer ${
+              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 transition cursor-pointer ${
                 activeTab === 'material'
                   ? 'border-amber-400 text-amber-300 bg-zinc-900/40'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Finish & PBR
+              Finish
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('furniture')}
+              className={`flex items-center justify-center gap-1 py-2.5 border-b-2 transition cursor-pointer ${
+                activeTab === 'furniture'
+                  ? 'border-amber-400 text-amber-300 bg-zinc-900/40'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Armchair className="h-3.5 w-3.5" />
+              Fixtures
             </button>
           </div>
 
@@ -1229,6 +1259,51 @@ export function VisualizerStudio() {
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
             {activeTab === 'tiles' && (
               <>
+                {getRoomTemplateById(scene.roomTemplateId).category === 'bathroom' && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Varmora Curated Combinations
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {BATHROOM_TILE_COMBINATIONS.map((combo) => (
+                        <button
+                          key={combo.id}
+                          type="button"
+                          onClick={() => {
+                            commitScene((prev) => {
+                              const nextSurfaces = { ...prev.surfaces };
+                              (Object.keys(combo.surfaces) as SurfaceId[]).forEach((sid) => {
+                                const spec = combo.surfaces[sid];
+                                const tile = VARMORA_TILES.find((t) => t.id === spec.tileId) ?? VARMORA_TILES[0];
+                                nextSurfaces[sid] = {
+                                  ...nextSurfaces[sid],
+                                  tileId: tile.id,
+                                  dimensionsMm: { width: spec.widthMm, height: spec.heightMm },
+                                  finish: tile.finish,
+                                  material: getFinishMaterialDefaults(tile.finish),
+                                  grout: { ...nextSurfaces[sid].grout, color: spec.groutColor },
+                                };
+                              });
+                              return {
+                                ...prev,
+                                surfaces: nextSurfaces,
+                                updatedAt: new Date().toISOString(),
+                              };
+                            });
+                          }}
+                          className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-2.5 py-2 text-left hover:border-amber-500/60 transition cursor-pointer"
+                        >
+                          <div className="text-[11px] font-semibold text-zinc-100 truncate">
+                            {combo.name}
+                          </div>
+                          <div className="text-[10px] text-zinc-400 truncate">
+                            {combo.subtitle}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-2.5">
                   <div className="relative">
                     <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-zinc-500" />
@@ -1712,6 +1787,26 @@ export function VisualizerStudio() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {activeTab === 'furniture' && (
+              <FurniturePanel
+                roomTemplateId={scene.roomTemplateId}
+                furniture={
+                  scene.furniture && scene.furniture.length > 0
+                    ? scene.furniture
+                    : getBathroomFurnitureForTemplate(scene.roomTemplateId)
+                }
+                selectedInstanceId={selectedAssetInstanceId}
+                onSelectInstance={setSelectedAssetInstanceId}
+                onUpdateFurniture={(next) => {
+                  commitScene((prev) => ({
+                    ...prev,
+                    furniture: next,
+                    updatedAt: new Date().toISOString(),
+                  }));
+                }}
+              />
             )}
           </div>
         </aside>

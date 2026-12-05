@@ -1,3 +1,4 @@
+import { getBathroomFurnitureForTemplate } from './bathroomTemplates';
 import {
   SurfaceDefinition,
   SurfaceFinish,
@@ -287,39 +288,43 @@ export function createDefaultBathroomScene(): SceneConfig {
   };
 
   return {
-    id: 'phase0-bathroom-default',
-    name: 'Modern Master Bathroom',
-    roomTemplateId: 'bathroom-modern-01',
+    id: 'royal-marble-spa-default',
+    name: 'Royal Marble Spa Suite',
+    roomTemplateId: 'royal-marble-spa',
     surfaces: {
-      floor: createSurface('floor', 'vrm-pietra-grey', {
-        dimensionsMm: { width: 600, height: 600 },
-        grout: { color: '#3b3e42', thicknessMm: 2, visible: true },
-      }),
-      back_wall: createSurface('back_wall', 'vrm-calacatta-oro', {
-        dimensionsMm: { width: 600, height: 1200 },
+      floor: createSurface('floor', 'vrm-calacatta-oro', {
+        dimensionsMm: { width: 1200, height: 1200 },
         grout: { color: '#eae6df', thicknessMm: 1.5, visible: true },
       }),
-      shower_wall: createSurface('shower_wall', 'vrm-fluted-sage', {
-        dimensionsMm: { width: 300, height: 450 },
-        grout: { color: '#586458', thicknessMm: 2, visible: true },
+      back_wall: createSurface('back_wall', 'vrm-calacatta-oro', {
+        dimensionsMm: { width: 1200, height: 2400 },
+        grout: { color: '#eae6df', thicknessMm: 1.5, visible: true },
       }),
-      left_wall: createSurface('left_wall', 'vrm-roman-travertine', {
-        dimensionsMm: { width: 600, height: 1200 },
-        grout: { color: '#cfc5b4', thicknessMm: 2, visible: true },
+      shower_wall: createSurface('shower_wall', 'vrm-calacatta-oro', {
+        dimensionsMm: { width: 1200, height: 2400 },
+        grout: { color: '#eae6df', thicknessMm: 1.5, visible: true },
       }),
-      right_wall: createSurface('right_wall', 'vrm-roman-travertine', {
-        dimensionsMm: { width: 600, height: 1200 },
-        grout: { color: '#cfc5b4', thicknessMm: 2, visible: true },
+      left_wall: createSurface('left_wall', 'vrm-calacatta-oro', {
+        dimensionsMm: { width: 1200, height: 2400 },
+        grout: { color: '#eae6df', thicknessMm: 1.5, visible: true },
       }),
-      front_wall: createSurface('front_wall', 'vrm-roman-travertine', {
-        dimensionsMm: { width: 600, height: 1200 },
-        grout: { color: '#cfc5b4', thicknessMm: 2, visible: true },
+      right_wall: createSurface('right_wall', 'vrm-calacatta-oro', {
+        dimensionsMm: { width: 1200, height: 2400 },
+        grout: { color: '#eae6df', thicknessMm: 1.5, visible: true },
+      }),
+      front_wall: createSurface('front_wall', 'vrm-calacatta-oro', {
+        dimensionsMm: { width: 1200, height: 2400 },
+        grout: { color: '#eae6df', thicknessMm: 1.5, visible: true },
       }),
     },
     lighting: {
-      preset: 'daylight',
-      intensity: 1.0,
+      preset: 'warm',
+      intensity: 1.1,
+      ambianceId: 'amb-royal-warm',
+      warmth: 0.55,
+      envIntensity: 1.0,
     },
+    furniture: getBathroomFurnitureForTemplate('royal-marble-spa'),
     updatedAt: new Date().toISOString(),
   };
 }

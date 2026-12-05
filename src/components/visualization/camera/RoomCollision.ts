@@ -24,9 +24,41 @@ export const PLAYER_RADIUS_M = 0.28;
  */
 export function getRoomObstacles(roomTemplateId: string): AABB2D[] {
   const template = getRoomTemplateById(roomTemplateId);
+  const W = template.dimensionsM.width;
   const D = template.dimensionsM.depth;
 
   switch (roomTemplateId) {
+    case 'royal-marble-spa':
+    case 'contemporary-luxury-bathroom':
+    case 'italian-stone-luxury':
+    case 'dark-royal-bathroom':
+    case 'presidential-suite-bathroom': {
+      const halfW = W / 2;
+      const halfD = D / 2;
+      return [
+        // Frameless glass partition
+        { id: 'shower_glass', minX: -halfW + 1.34, maxX: -halfW + 1.42, minZ: -halfD, maxZ: -halfD + 1.15 },
+        // Freestanding bathtub along left wall
+        { id: 'bathtub', minX: -halfW + 0.15, maxX: -halfW + 1.12, minZ: -0.52, maxZ: 1.24 },
+        // Double floating vanity
+        { id: 'vanity', minX: -0.62, maxX: 1.22, minZ: -halfD, maxZ: -halfD + 0.56 },
+        // Wall-hung commode
+        { id: 'commode', minX: halfW - 0.74, maxX: halfW - 0.22, minZ: -halfD, maxZ: -halfD + 0.58 },
+        // Teak spa bench
+        { id: 'spa_bench', minX: halfW - 1.0, maxX: halfW - 0.3, minZ: halfD - 0.75, maxZ: halfD - 0.18 },
+      ];
+    }
+
+    case 'premium-compact-bathroom': {
+      const halfW = W / 2;
+      const halfD = D / 2;
+      return [
+        { id: 'shower_glass', minX: -halfW + 1.11, maxX: -halfW + 1.19, minZ: -halfD, maxZ: -halfD + 1.15 },
+        { id: 'vanity', minX: -0.3, maxX: 0.8, minZ: -halfD, maxZ: -halfD + 0.54 },
+        { id: 'commode', minX: halfW - 0.68, maxX: halfW - 0.18, minZ: -halfD, maxZ: -halfD + 0.58 },
+      ];
+    }
+
     case 'modern-luxury-bathroom':
       return [
         // Walk-in shower frameless glass partition (open at front z > -0.40 so user can walk inside)
@@ -174,37 +206,37 @@ export function getRoomViewpoints(roomTemplateId: string): RoomViewpoint[] {
   const template = getRoomTemplateById(roomTemplateId);
   const { width: W, depth: D } = template.dimensionsM;
 
-  if (roomTemplateId === 'modern-luxury-bathroom') {
+  if (template.category === 'bathroom') {
     return [
       {
         id: 'center',
         label: 'Centre of Bathroom',
-        position: resolvePlayerCollision([0.15, HUMAN_EYE_HEIGHT_M, 0.35], roomTemplateId),
-        lookAt: [0.0, 1.35, -1.5],
+        position: resolvePlayerCollision([0.25, HUMAN_EYE_HEIGHT_M, 0.55], roomTemplateId),
+        lookAt: [0.15, 1.35, -D / 2],
       },
       {
         id: 'entrance',
-        label: 'Entrance',
-        position: resolvePlayerCollision([W / 2 - 0.55, HUMAN_EYE_HEIGHT_M, 0.72], roomTemplateId),
-        lookAt: [-0.6, 1.35, -0.8],
+        label: 'Entrance View',
+        position: resolvePlayerCollision([W / 2 - 0.55, HUMAN_EYE_HEIGHT_M, D * 0.25], roomTemplateId),
+        lookAt: [-0.7, 1.3, -0.5],
       },
       {
         id: 'vanity',
-        label: 'Near Vanity',
-        position: resolvePlayerCollision([0.45, HUMAN_EYE_HEIGHT_M, -0.45], roomTemplateId),
-        lookAt: [0.45, 1.45, -1.5],
+        label: 'Double Vanity',
+        position: resolvePlayerCollision([0.3, HUMAN_EYE_HEIGHT_M, -0.35], roomTemplateId),
+        lookAt: [0.3, 1.4, -D / 2],
+      },
+      {
+        id: 'bathtub',
+        label: 'Freestanding Tub',
+        position: resolvePlayerCollision([0.2, HUMAN_EYE_HEIGHT_M, 0.35], roomTemplateId),
+        lookAt: [-W / 2 + 0.65, 0.55, 0.35],
       },
       {
         id: 'shower',
-        label: 'Near Shower',
-        position: resolvePlayerCollision([-1.05, HUMAN_EYE_HEIGHT_M, -0.05], roomTemplateId),
-        lookAt: [-1.05, 1.4, -1.5],
-      },
-      {
-        id: 'feature_wall',
-        label: 'Near Feature Wall',
-        position: resolvePlayerCollision([-0.95, HUMAN_EYE_HEIGHT_M, 0.65], roomTemplateId),
-        lookAt: [-1.05, 1.35, -1.5],
+        label: 'Rainfall Shower',
+        position: resolvePlayerCollision([-W / 2 + 0.72, HUMAN_EYE_HEIGHT_M, -0.2], roomTemplateId),
+        lookAt: [-W / 2 + 0.72, 1.4, -D / 2],
       },
     ];
   }

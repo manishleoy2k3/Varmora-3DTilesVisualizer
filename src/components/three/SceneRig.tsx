@@ -72,7 +72,14 @@ export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
   const ambiance = lighting.ambianceId ? getAmbiancePresetById(lighting.ambianceId) : null;
   const profile = LIGHTING_PROFILES[ambiance ? ambiance.lightingPreset : lighting.preset];
   const mult = lighting.intensity;
-  const keyColor = ambiance ? ambiance.colorTempHex : profile.keyColor;
+  const envMult = lighting.envIntensity ?? 1.0;
+  const warmth = lighting.warmth ?? 0.5;
+  const baseKey = new THREE.Color(ambiance ? ambiance.colorTempHex : profile.keyColor);
+  if (warmth !== 0.5) {
+    const warmTint = new THREE.Color(warmth > 0.5 ? '#ffcf91' : '#dbeafe');
+    baseKey.lerp(warmTint, Math.abs(warmth - 0.5) * 0.7);
+  }
+  const keyColor = `#${baseKey.getHexString()}`;
   const ambientColor = ambiance ? ambiance.ambientHex : profile.ambientColor;
   const sunPosition: [number, number, number] = ambiance ? ambiance.sunPosition : [-2.2, 3.4, 1.8];
 
@@ -83,14 +90,14 @@ export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
         <group rotation={[-Math.PI / 3, 0, 0]}>
           <Lightformer
             form="rect"
-            intensity={2.2 * mult}
+            intensity={2.2 * mult * envMult}
             color={keyColor}
             scale={[6, 4, 1]}
             position={[0, 4, -2]}
           />
           <Lightformer
             form="rect"
-            intensity={1.4 * mult}
+            intensity={1.4 * mult * envMult}
             color={profile.fillColor}
             scale={[4, 3, 1]}
             position={[-4, 1.5, 1]}
@@ -98,7 +105,7 @@ export function RoomLighting({ lighting }: { lighting: LightingConfig }) {
           />
           <Lightformer
             form="ring"
-            intensity={1.1 * mult}
+            intensity={1.1 * mult * envMult}
             color={profile.mirrorColor}
             scale={[2, 2, 1]}
             position={[0.5, 1.6, -2]}

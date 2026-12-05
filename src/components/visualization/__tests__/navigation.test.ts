@@ -26,19 +26,19 @@ describe('First-Person Room Collision & Navigation', () => {
   });
 
   it('prevents walking through walls and ceiling', () => {
-    const [x1, y1, z1] = resolvePlayerCollision([50, 10, -50], 'modern-luxury-bathroom');
-    expect(x1).toBeLessThanOrEqual(1.8 - PLAYER_RADIUS_M + 1e-5);
-    expect(z1).toBeGreaterThanOrEqual(-1.5 + PLAYER_RADIUS_M - 1e-5);
-    expect(y1).toBeLessThan(2.8);
+    const [x1, y1, z1] = resolvePlayerCollision([50, 10, -50], 'royal-marble-spa');
+    expect(x1).toBeLessThanOrEqual(2.2 - PLAYER_RADIUS_M + 1e-5);
+    expect(z1).toBeGreaterThanOrEqual(-1.9 + PLAYER_RADIUS_M - 1e-5);
+    expect(y1).toBeLessThan(3.0);
   });
 
   it('prevents walking through vanity and shower glass obstacles', () => {
-    const obstacles = getRoomObstacles('modern-luxury-bathroom');
+    const obstacles = getRoomObstacles('royal-marble-spa');
     const vanity = obstacles.find((o) => o.id === 'vanity')!;
     expect(vanity).toBeDefined();
 
     // Attempt to walk directly into center of vanity
-    const [rx, , rz] = resolvePlayerCollision([0.45, HUMAN_EYE_HEIGHT_M, -1.22], 'modern-luxury-bathroom');
+    const [rx, , rz] = resolvePlayerCollision([0.3, HUMAN_EYE_HEIGHT_M, -1.6], 'royal-marble-spa');
     const insideVanity =
       rx > vanity.minX && rx < vanity.maxX && rz > vanity.minZ && rz < vanity.maxZ;
     expect(insideVanity).toBe(false);

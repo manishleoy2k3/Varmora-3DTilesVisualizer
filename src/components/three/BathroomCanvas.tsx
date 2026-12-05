@@ -17,6 +17,8 @@ export interface BathroomCanvasProps
   viewMode: ViewMode;
   selectedSurface: SurfaceId | null;
   onSelectSurface: (surfaceId: SurfaceId) => void;
+  selectedAssetInstanceId?: string | null;
+  onSelectAsset?: (instanceId: string) => void;
   customTiles?: TileProduct[];
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }
@@ -26,6 +28,8 @@ export function BathroomCanvas({
   viewMode,
   selectedSurface,
   onSelectSurface,
+  selectedAssetInstanceId,
+  onSelectAsset,
   customTiles,
   onCanvasReady,
   ...cameraProps
@@ -64,6 +68,8 @@ export function BathroomCanvas({
           scene={scene}
           selectedSurface={viewMode === 'explore' ? selectedSurface : null}
           onSelectSurface={viewMode === 'explore' ? onSelectSurface : undefined}
+          selectedAssetInstanceId={viewMode === 'explore' ? selectedAssetInstanceId : null}
+          onSelectAsset={viewMode === 'explore' ? onSelectAsset : undefined}
           customTiles={customTiles}
         />
       </Canvas>
