@@ -77,6 +77,34 @@ export function getRoomObstacles(roomTemplateId: string): AABB2D[] {
         { id: 'spa_bench', minX: 0.48, maxX: 1.42, minZ: -D / 2 + 0.34, maxZ: -D / 2 + 0.76 },
       ];
 
+    case 'presidential-suite-bedroom':
+    case 'contemporary-luxury-bedroom':
+    case 'minimalist-elegance-bedroom':
+    case 'dark-royal-bedroom':
+    case 'walkin-wardrobe-bedroom':
+    case 'grand-luxury-bedroom': {
+      const halfW = W / 2;
+      const halfD = D / 2;
+      return [
+        { id: 'king_bed', minX: -1.05, maxX: 1.05, minZ: -halfD, maxZ: -halfD + 2.2 },
+        { id: 'nightstand_left', minX: -2.02, maxX: -1.42, minZ: -halfD, maxZ: -halfD + 0.56 },
+        { id: 'nightstand_right', minX: 1.42, maxX: 2.02, minZ: -halfD, maxZ: -halfD + 0.56 },
+        { id: 'wardrobe', minX: halfW - 0.68, maxX: halfW, minZ: -1.65, maxZ: 0.55 },
+      ];
+    }
+
+    case 'presidential-living-room':
+    case 'contemporary-living-room':
+    case 'italian-royal-living':
+    case 'modern-minimalist-living': {
+      const halfD = D / 2;
+      return [
+        { id: 'tv_console', minX: -1.25, maxX: 1.25, minZ: -halfD, maxZ: -halfD + 0.52 },
+        { id: 'coffee_table', minX: -0.68, maxX: 0.68, minZ: -0.54, maxZ: 0.24 },
+        { id: 'sofa', minX: -1.45, maxX: 1.45, minZ: 0.55, maxZ: 1.55 },
+      ];
+    }
+
     case 'modern-living-room':
       return [
         // Sofa

@@ -10,10 +10,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  ASSET_LIBRARY,
-  getAssetById,
   getVariantOption,
 } from '@/data/assets';
+import { getManagedAssetById, loadManagedAssets } from '@/lib/assets/assetStore';
 import { getRoomTemplateById } from '@/data/rooms';
 import { AssetMetadata, PlacedAsset } from '@/types/asset';
 
@@ -53,18 +52,19 @@ export function FurniturePanel({
     () => furniture.find((f) => f.instanceId === selectedInstanceId) ?? null,
     [furniture, selectedInstanceId]
   );
-  const selectedMeta = selectedItem ? getAssetById(selectedItem.assetId) : undefined;
+  const selectedMeta = selectedItem ? getManagedAssetById(selectedItem.assetId) : undefined;
+  const allAssets = useMemo(() => loadManagedAssets(), []);
 
   const replacementOptions = useMemo(() => {
     if (!selectedMeta) return [];
-    return ASSET_LIBRARY.filter(
+    return allAssets.filter(
       (a) => a.isActive && a.subCategory === selectedMeta.subCategory && a.assetId !== selectedMeta.assetId
     );
-  }, [selectedMeta]);
+  }, [allAssets, selectedMeta]);
 
   const catalogAssets = useMemo(() => {
     const group = FILTER_GROUPS.find((g) => g.id === filterGroup);
-    return ASSET_LIBRARY.filter((a) => {
+    return allAssets.filter((a) => {
       if (!a.isActive) return false;
       if (group?.subCategories && !group.subCategories.includes(a.subCategory)) return false;
       if (search.trim()) {

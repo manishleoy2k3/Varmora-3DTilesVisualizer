@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {
   AlertCircle,
   Armchair,
@@ -39,6 +40,7 @@ import {
   BATHROOM_TILE_COMBINATIONS,
   getBathroomFurnitureForTemplate,
 } from '@/data/bathroomTemplates';
+import { getFurnitureForTemplate } from '@/data/bedroomLivingTemplates';
 import { ROOM_TEMPLATES, getRoomSurfaces, getRoomTemplateById } from '@/data/rooms';
 import { FurniturePanel } from './FurniturePanel';
 import {
@@ -482,8 +484,10 @@ export function VisualizerStudio() {
                 ...prev,
                 roomTemplateId: nextRoomId,
                 furniture:
-                  nextTmpl.category === 'bathroom'
-                    ? getBathroomFurnitureForTemplate(nextRoomId)
+                  nextTmpl.category === 'bathroom' ||
+                  nextTmpl.category === 'bedroom' ||
+                  nextTmpl.category === 'living'
+                    ? getFurnitureForTemplate(nextRoomId)
                     : undefined,
                 updatedAt: new Date().toISOString(),
               }));
@@ -583,6 +587,13 @@ export function VisualizerStudio() {
             <Presentation className="h-3.5 w-3.5" />
             <span className="hidden xl:inline">Present</span>
           </button>
+
+          <Link
+            href="/admin/assets"
+            className="hidden xl:inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 hover:border-amber-500/50 hover:text-amber-200 transition"
+          >
+            Admin Assets
+          </Link>
 
           {/* Panorama Resolution Selector */}
           <select
@@ -1795,7 +1806,7 @@ export function VisualizerStudio() {
                 furniture={
                   scene.furniture && scene.furniture.length > 0
                     ? scene.furniture
-                    : getBathroomFurnitureForTemplate(scene.roomTemplateId)
+                    : getFurnitureForTemplate(scene.roomTemplateId)
                 }
                 selectedInstanceId={selectedAssetInstanceId}
                 onSelectInstance={setSelectedAssetInstanceId}

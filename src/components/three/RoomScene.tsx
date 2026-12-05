@@ -2,8 +2,10 @@
 
 import React from 'react';
 import * as THREE from 'three';
+import { getFurnitureForTemplate } from '@/data/bedroomLivingTemplates';
 import { getRoomTemplateById } from '@/data/rooms';
 import { SceneConfig, SurfaceId, TileProduct } from '@/types/scene';
+import { AssetModel } from './AssetModel';
 import { BathroomRoom } from './BathroomRoom';
 import { TiledSurface } from './TiledSurface';
 
@@ -364,8 +366,16 @@ export function RoomScene({
 
   const { width: W, depth: D, height: H } = template.dimensionsM;
   const featureSurface = template.surfaces.find((s) => s.id === 'shower_wall');
-  const featureWidth = featureSurface?.widthM ?? 1.8;
+  const featureWidth = featureSurface?.widthM ?? 2.2;
   const featureX = scene.roomTemplateId === 'minimalist-spa-bathroom' ? -0.75 : 0;
+
+  const isLuxuryGLBRoom = template.category === 'bedroom' || template.category === 'living';
+  const luxuryFurniture =
+    isLuxuryGLBRoom
+      ? scene.furniture && scene.furniture.length > 0
+        ? scene.furniture
+        : getFurnitureForTemplate(scene.roomTemplateId)
+      : [];
 
   return (
     <group>
@@ -380,10 +390,28 @@ export function RoomScene({
         featureWidth={featureWidth}
         featureX={featureX}
       />
-      {scene.roomTemplateId === 'minimalist-spa-bathroom' && <SpaBathroomFurniture D={D} />}
-      {scene.roomTemplateId === 'modern-living-room' && <LivingRoomFurniture D={D} />}
+      {isLuxuryGLBRoom && (
+        <>
+          {/* Warm perimeter ceiling cove lighting */}
+          <mesh position={[0, H - 0.035, -(D - 0.55) / 2]}>
+            <boxGeometry args={[W - 0.55, 0.015, 0.02]} />
+            <meshStandardMaterial color="#ffe4b5" emissive="#ffd18c" emissiveIntensity={1.5} />
+          </mesh>
+          <mesh position={[0, H - 0.035, (D - 0.55) / 2]}>
+            <boxGeometry args={[W - 0.55, 0.015, 0.02]} />
+            <meshStandardMaterial color="#ffe4b5" emissive="#ffd18c" emissiveIntensity={1.3} />
+          </mesh>
+          {luxuryFurniture.map((item) => (
+            <AssetModel
+              key={item.instanceId}
+              item={item}
+              isSelected={selectedAssetInstanceId === item.instanceId}
+              onSelect={onSelectAsset}
+            />
+          ))}
+        </>
+      )}
       {scene.roomTemplateId === 'modern-kitchen' && <KitchenFurniture W={W} D={D} />}
-      {scene.roomTemplateId === 'master-bedroom' && <BedroomFurniture D={D} />}
       {scene.roomTemplateId === 'commercial-lobby' && <CommercialLobbyFurniture D={D} />}
     </group>
   );

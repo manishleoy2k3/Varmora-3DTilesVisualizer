@@ -4,7 +4,8 @@ import React, { Suspense, useMemo } from 'react';
 import * as THREE from 'three';
 import { ThreeEvent } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
-import { getAssetById, getVariantOption } from '@/data/assets';
+import { getVariantOption } from '@/data/assets';
+import { getManagedAssetById } from '@/lib/assets/assetStore';
 import { PlacedAsset } from '@/types/asset';
 
 interface AssetModelProps {
@@ -58,7 +59,7 @@ function applyVariantToMaterial(
 }
 
 function LoadedAssetMesh({ item, isSelected, onSelect }: AssetModelProps) {
-  const meta = getAssetById(item.assetId);
+  const meta = getManagedAssetById(item.assetId);
   const assetUrl = meta?.assetUrl ?? '/assets/models/bathroom/bath-tub-oval-freestanding.glb';
   const gltf = useGLTF(assetUrl);
 
