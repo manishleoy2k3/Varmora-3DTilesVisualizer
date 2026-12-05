@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { resolveFixturePlacement } from '../collision';
 import {
   buildCustomWalkthroughShots,
   computeWallGeometry,
@@ -100,5 +101,39 @@ describe('Custom Design Module Geometry & Workflow', () => {
 
     expect(getDefaultOpeningSpec('double_door').widthM).toBe(1.5);
     expect(getDefaultOpeningSpec('floor_to_ceiling_window').sillHeightM).toBe(0.05);
+  });
+
+  it('clamps fixtures inside room bounds, snaps plumbing to walls, and detects collisions', () => {
+    const design = createCustomRoomDesign('bathroom', 3.6, 3.0, 2.9);
+    // Out-of-bounds placement near North wall should clamp and snap
+    const placed = resolveFixturePlacement(0, -1.48, 'bath-commode-wall-hung', 1, design);
+    expect(placed.z).toBeGreaterThan(-1.5);
+    expect(placed.snappedToWall).toBe(true);
+    expect(placed.hasCollision).toBe(false);
+
+    // Placing another fixture at the exact same spot should report collision
+    const designWithCommode = {
+      ...design,
+      furniture: [
+        {
+          instanceId: 'c1',
+          assetId: 'bath-commode-wall-hung',
+          label: 'Wall-Hung Commode',
+          x: placed.x,
+          z: placed.z,
+          rotationYDeg: 0,
+          scale: 1,
+          variants: {},
+        },
+      ],
+    };
+    const overlapping = resolveFixturePlacement(
+      placed.x,
+      placed.z,
+      'bath-vanity-double-fluted',
+      1,
+      designWithCommode
+    );
+    expect(overlapping.hasCollision).toBe(true);
   });
 });

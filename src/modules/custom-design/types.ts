@@ -1,4 +1,5 @@
 import {
+  BookmatchMode,
   GroutSettings,
   LightingConfig,
   MaterialOverrides,
@@ -61,6 +62,7 @@ export interface CustomSurfaceConfig {
   material: MaterialOverrides;
   offsetX?: number;
   offsetY?: number;
+  bookmatchMode?: BookmatchMode;
 }
 
 export interface CustomWall {

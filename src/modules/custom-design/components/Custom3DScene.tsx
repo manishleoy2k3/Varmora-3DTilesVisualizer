@@ -62,9 +62,9 @@ function CustomTiledPanel({
       config.dimensionsMm,
       config.arrangement,
       config.grout,
-      'quad'
+      config.bookmatchMode ?? 'quad'
     );
-  }, [tile, config.dimensionsMm, config.arrangement, config.grout]);
+  }, [tile, config.dimensionsMm, config.arrangement, config.grout, config.bookmatchMode]);
 
   useEffect(() => {
     return () => {

@@ -19,6 +19,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getAssetById } from '@/data/assets';
+import { resolveFixturePlacement } from '../collision';
 import {
   buildWallsFromPolygon,
   computePolygonBounds,
@@ -327,15 +328,24 @@ export function FloorPlan2DEditor({
     setHoverWorld({ x: sx, y: sy });
 
     if (draggingFurnitureId) {
-      const clampedX = Math.max(polyBounds.minX + 0.15, Math.min(polyBounds.maxX - 0.15, sx));
-      const clampedZ = Math.max(polyBounds.minY + 0.15, Math.min(polyBounds.maxY - 0.15, sy));
-      onUpdateDesign((prev) => ({
-        ...prev,
-        furniture: prev.furniture.map((f) =>
-          f.instanceId === draggingFurnitureId ? { ...f, x: clampedX, z: clampedZ } : f
-        ),
-        updatedAt: new Date().toISOString(),
-      }));
+      const target = design.furniture.find((f) => f.instanceId === draggingFurnitureId);
+      if (target) {
+        const res = resolveFixturePlacement(
+          sx,
+          sy,
+          target.assetId,
+          target.scale,
+          design,
+          target.instanceId
+        );
+        onUpdateDesign((prev) => ({
+          ...prev,
+          furniture: prev.furniture.map((f) =>
+            f.instanceId === draggingFurnitureId ? { ...f, x: res.x, z: res.z } : f
+          ),
+          updatedAt: new Date().toISOString(),
+        }));
+      }
     } else if (draggingOpeningId) {
       const op = design.openings.find((o) => o.id === draggingOpeningId);
       const wall = op ? design.walls.find((w) => w.id === op.wallId) : undefined;

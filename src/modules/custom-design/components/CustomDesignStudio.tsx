@@ -40,11 +40,16 @@ import {
 } from '@/data/tiles';
 import { generateQrMatrix } from '@/lib/share/qrSvg';
 import {
+  BookmatchMode,
   LightingPreset,
   SurfaceFinish,
   TileArrangement,
+  TileProduct,
   TileRotationDeg,
 } from '@/types/scene';
+import { calculateTileCuttingSummary } from '@/lib/three/uvAndMaterial';
+import { TileUploadModal } from '@/components/studio/TileUploadModal';
+import { resolveFixturePlacement } from '../collision';
 import {
   computeWallGeometry,
   convertDesignToShape,
@@ -79,6 +84,11 @@ const Custom3DCanvas = dynamic(
       </div>
     ),
   }
+);
+
+const Immersive360Viewer = dynamic(
+  () => import('@/components/three/Immersive360Viewer').then((m) => m.Immersive360Viewer),
+  { ssr: false }
 );
 
 type WorkspaceLayoutMode = '2d' | '3d' | 'split';
@@ -139,6 +149,11 @@ export function CustomDesignStudio() {
 
   const [tileSearch, setTileSearch] = useState('');
   const [assetSearch, setAssetSearch] = useState('');
+  const [customTiles, setCustomTiles] = useState<TileProduct[]>([]);
+  const [showTileUpload, setShowTileUpload] = useState(false);
+  const [show360Modal, setShow360Modal] = useState(false);
+  const [preview360Url, setPreview360Url] = useState<string | null>(null);
+  const [renderQuality, setRenderQuality] = useState<'1080p' | '4k' | '8k'>('4k');
   const [showSavedDrawer, setShowSavedDrawer] = useState(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
@@ -195,12 +210,13 @@ export function CustomDesignStudio() {
     (assetId: string, x = 0, z = 0) => {
       const meta = getAssetById(assetId);
       if (!meta) return;
+      const placed = resolveFixturePlacement(x, z, assetId, 1, design);
       const item: CustomFurnitureItem = {
         instanceId: `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
         assetId: meta.assetId,
         label: meta.assetName,
-        x,
-        z,
+        x: placed.x,
+        z: placed.z,
         y: meta.defaultPosition[1] ?? 0,
         rotationYDeg: 0,
         scale: 1,
@@ -213,7 +229,7 @@ export function CustomDesignStudio() {
       }));
       setSelectedFurnitureId(item.instanceId);
     },
-    []
+    [design, setDesign]
   );
 
   const activeSurfaceConfig: CustomSurfaceConfig = useMemo(() => {
@@ -352,7 +368,14 @@ export function CustomDesignStudio() {
     return ASSET_LIBRARY.filter((a) => {
       const matchesRoom =
         design.roomType === 'kitchen'
-          ? a.roomTypes.includes('kitchen') || a.category === 'lighting' || a.category === 'decorative'
+          ? a.roomTypes.includes('kitchen') ||
+            a.subCategory === 'faucet' ||
+            a.subCategory === 'washbasin' ||
+            a.subCategory === 'vanity' ||
+            a.subCategory === 'display_cabinet' ||
+            a.subCategory === 'coffee_table' ||
+            a.category === 'lighting' ||
+            a.category === 'decorative'
           : a.roomTypes.includes(design.roomType) || a.category === 'lighting';
       const matchesQuery =
         !q ||
@@ -364,7 +387,8 @@ export function CustomDesignStudio() {
 
   const filteredTiles = useMemo(() => {
     const q = tileSearch.trim().toLowerCase();
-    return VARMORA_TILES.filter((t) => {
+    const pool = [...customTiles, ...VARMORA_TILES];
+    return pool.filter((t) => {
       const matchesApp =
         selectedSurfaceKey === 'floor'
           ? t.application === 'floor' || t.application === 'both'
@@ -376,7 +400,30 @@ export function CustomDesignStudio() {
         t.collection.toLowerCase().includes(q);
       return matchesApp && matchesQ;
     });
-  }, [tileSearch, selectedSurfaceKey]);
+  }, [tileSearch, selectedSurfaceKey, customTiles]);
+
+  const activeSurfaceCuttingSummary = useMemo(() => {
+    const isFloor = selectedSurfaceKey === 'floor';
+    const wall = !isFloor ? design.walls.find((w) => w.id === selectedSurfaceKey) : undefined;
+    const widthM = isFloor ? design.widthM : wall ? computeWallGeometry(wall).lengthM : design.widthM;
+    const heightM = isFloor ? design.depthM : wall ? wall.heightM : design.heightM;
+    return calculateTileCuttingSummary(
+      widthM,
+      heightM,
+      activeSurfaceConfig.dimensionsMm,
+      activeSurfaceConfig.rotationDeg,
+      activeSurfaceConfig.grout.thicknessMm
+    );
+  }, [
+    selectedSurfaceKey,
+    design.walls,
+    design.widthM,
+    design.depthM,
+    design.heightM,
+    activeSurfaceConfig.dimensionsMm,
+    activeSurfaceConfig.rotationDeg,
+    activeSurfaceConfig.grout.thicknessMm,
+  ]);
 
   const qrMatrix = useMemo(() => (shareUrl ? generateQrMatrix(shareUrl) : []), [shareUrl]);
 
@@ -786,7 +833,7 @@ export function CustomDesignStudio() {
                         }
                         className="w-full rounded border border-white/15 bg-black/60 px-2 py-1 text-zinc-100"
                       >
-                        {['straight', 'brick', 'staggered', 'diagonal', 'herringbone', 'chevron'].map(
+                        {['straight', 'brick', 'staggered', 'diagonal', 'herringbone', 'chevron', 'bookmatch'].map(
                           (arr) => (
                             <option key={arr} value={arr}>
                               {arr}
@@ -796,6 +843,26 @@ export function CustomDesignStudio() {
                       </select>
                     </label>
                   </div>
+
+                  {activeSurfaceConfig.arrangement === 'bookmatch' && (
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-zinc-400">Bookmatch Pattern</span>
+                      <select
+                        value={activeSurfaceConfig.bookmatchMode ?? 'quad'}
+                        onChange={(e) =>
+                          updateActiveSurface((s) => ({
+                            ...s,
+                            bookmatchMode: e.target.value as BookmatchMode,
+                          }))
+                        }
+                        className="w-full rounded border border-white/15 bg-black/60 px-2 py-1 text-zinc-100"
+                      >
+                        <option value="quad">4-Way Quad Mirror</option>
+                        <option value="horizontal">Horizontal Mirror</option>
+                        <option value="vertical">Vertical Mirror</option>
+                      </select>
+                    </label>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <label className="space-y-1">
@@ -885,10 +952,37 @@ export function CustomDesignStudio() {
                   </div>
                 </section>
 
+                {/* Tile Cutting & Box Estimate */}
+                <section className="rounded-xl border border-white/10 bg-black/25 p-2.5 text-[11px]">
+                  <div className="mb-1 font-semibold text-zinc-300">Tile Cutting & Coverage</div>
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Full Tiles / Cut Tiles</span>
+                    <span className="text-zinc-200">
+                      {activeSurfaceCuttingSummary.fullColumns * activeSurfaceCuttingSummary.fullRows} full /{' '}
+                      {activeSurfaceCuttingSummary.cutPiecesCount} cut
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-zinc-400">
+                    <span>Estimated Total (+10% waste)</span>
+                    <span className="font-semibold text-[#d4a359]">
+                      {Math.ceil(activeSurfaceCuttingSummary.totalTilesRequired * 1.1)} pcs
+                    </span>
+                  </div>
+                </section>
+
                 {/* Varmora Tile Catalogue */}
                 <section className="space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    Varmora Catalogue ({filteredTiles.length})
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Varmora Catalogue ({filteredTiles.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowTileUpload(true)}
+                      className="rounded border border-[#d4a359]/40 bg-[#d4a359]/10 px-2 py-0.5 text-[10px] font-medium text-[#d4a359] hover:bg-[#d4a359]/20"
+                    >
+                      + Upload Tile
+                    </button>
                   </div>
                   <div className="relative">
                     <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
@@ -984,9 +1078,20 @@ export function CustomDesignStudio() {
 
                 {/* Render & Video Studio */}
                 <section className="space-y-2 rounded-xl border border-white/10 bg-black/25 p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                    <Film className="h-3.5 w-3.5 text-[#d4a359]" />
-                    Renders & Walkthrough Video
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      <Film className="h-3.5 w-3.5 text-[#d4a359]" />
+                      Renders & Video
+                    </span>
+                    <select
+                      value={renderQuality}
+                      onChange={(e) => setRenderQuality(e.target.value as '1080p' | '4k' | '8k')}
+                      className="rounded border border-white/15 bg-black/60 px-1.5 py-0.5 text-[10px] text-zinc-200"
+                    >
+                      <option value="1080p">1080p Preview</option>
+                      <option value="4k">4K Ultra</option>
+                      <option value="8k">8K Studio</option>
+                    </select>
                   </div>
                   <button
                     type="button"
@@ -994,7 +1099,21 @@ export function CustomDesignStudio() {
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-medium text-zinc-100 hover:bg-white/10"
                   >
                     <Camera className="h-3.5 w-3.5 text-[#d4a359]" />
-                    Download High-Quality Still (PNG)
+                    Download Still Render (PNG)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const snap = glCanvasRef.current
+                        ? glCanvasRef.current.toDataURL('image/jpeg', 0.9)
+                        : null;
+                      setPreview360Url(snap);
+                      setShow360Modal(true);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-medium text-zinc-100 hover:bg-white/10"
+                  >
+                    <Compass className="h-3.5 w-3.5 text-sky-400" />
+                    Open 360° Interactive Preview
                   </button>
                   <button
                     type="button"
@@ -1020,7 +1139,7 @@ export function CustomDesignStudio() {
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-[11px] text-zinc-300 hover:bg-white/10"
                   >
                     <Layers className="h-3.5 w-3.5" />
-                    Queue Cloud 4K Blender Video
+                    Queue {renderQuality.toUpperCase()} Blender Cycles Render
                   </button>
                   {recordedVideoUrl && (
                     <a
@@ -1088,6 +1207,7 @@ export function CustomDesignStudio() {
                 onSelectSurface={handleSelectSurfaceFrom3D}
                 selectedFurnitureId={selectedFurnitureId}
                 onSelectFurniture={(id) => setSelectedFurnitureId(id)}
+                customTiles={customTiles}
                 onCanvasReady={(canvas) => {
                   glCanvasRef.current = canvas;
                 }}
@@ -1117,6 +1237,36 @@ export function CustomDesignStudio() {
                       <div className="text-[10px] uppercase text-[#d4a359]">Selected Fixture</div>
                       <div className="text-sm font-semibold text-zinc-100">{selFurniture.label}</div>
                     </div>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-zinc-400">Replace Fixture Model</span>
+                      <select
+                        value={selFurniture.assetId}
+                        onChange={(e) => {
+                          const nextMeta = getAssetById(e.target.value);
+                          if (!nextMeta) return;
+                          setDesign((prev) => ({
+                            ...prev,
+                            furniture: prev.furniture.map((f) =>
+                              f.instanceId === selFurniture.instanceId
+                                ? {
+                                    ...f,
+                                    assetId: nextMeta.assetId,
+                                    label: nextMeta.assetName,
+                                    variants: { ...nextMeta.defaultVariantIds },
+                                  }
+                                : f
+                            ),
+                          }));
+                        }}
+                        className="w-full rounded border border-white/15 bg-black/60 px-2 py-1 text-zinc-100"
+                      >
+                        {ASSET_LIBRARY.map((a) => (
+                          <option key={a.assetId} value={a.assetId}>
+                            {a.assetName}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="space-y-1">
                         <span className="text-[10px] text-zinc-400">X Position (m)</span>
@@ -1559,6 +1709,40 @@ export function CustomDesignStudio() {
             ) : (
               <p className="py-4 text-xs text-red-300">Could not generate share link.</p>
             )}
+          </div>
+        </div>
+      )}
+      <TileUploadModal
+        isOpen={showTileUpload}
+        onClose={() => setShowTileUpload(false)}
+        onTileCreated={(tile) => {
+          setCustomTiles((prev) => [tile, ...prev]);
+          updateActiveSurface((s) => ({
+            ...s,
+            tileId: tile.id,
+            dimensionsMm: { ...tile.defaultDimensionsMm },
+            finish: tile.finish,
+            material: getFinishMaterialDefaults(tile.finish),
+          }));
+        }}
+      />
+
+      {show360Modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="flex h-[75vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#121318]">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-sm font-semibold">
+              <span>360° Interactive Room Preview — {design.name}</span>
+              <button
+                type="button"
+                onClick={() => setShow360Modal(false)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-white/10"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1">
+              <Immersive360Viewer panoramaUrl={preview360Url} />
+            </div>
           </div>
         </div>
       )}
