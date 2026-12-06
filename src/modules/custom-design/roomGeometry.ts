@@ -226,16 +226,16 @@ export function createCustomRoomDesign(
 
   const floorTileId =
     roomType === 'bedroom'
-      ? 'varmora-oak-plank'
+      ? 'vrm-nordic-oak'
       : roomType === 'living'
-        ? 'varmora-calacatta-gold'
-        : 'varmora-pietra-grey';
+        ? 'vrm-calacatta-oro'
+        : 'vrm-pietra-grey';
   const wallTileId =
     roomType === 'bathroom'
-      ? 'varmora-statuario-venato'
+      ? 'vrm-statuario-venato'
       : roomType === 'kitchen'
-        ? 'varmora-fluted-ivory'
-        : 'varmora-travertine-sand';
+        ? 'vrm-fluted-sage'
+        : 'vrm-roman-travertine';
 
   const walls: CustomWall[] = [
     {

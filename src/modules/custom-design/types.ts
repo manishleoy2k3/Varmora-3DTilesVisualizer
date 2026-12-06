@@ -122,6 +122,7 @@ export interface CustomDesignConfig {
   moduleType: 'custom_design';
   name: string;
   roomType: CustomRoomType;
+  styleId?: string;
   roomShape?: RoomShapeType;
   unit?: MeasurementUnit;
   widthM: number;

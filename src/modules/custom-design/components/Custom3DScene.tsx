@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { ThreeEvent } from '@react-three/fiber';
+import { getVariantOption } from '@/data/assets';
 import { VARMORA_TILES } from '@/data/tiles';
 import { AssetModel } from '@/components/three/AssetModel';
 import { generateTileTextures } from '@/lib/three/tileTextureGenerator';
@@ -428,6 +429,124 @@ interface Custom3DSceneProps {
   customTiles?: TileProduct[];
 }
 
+function KitchenProceduralAsset({
+  item,
+  onSelect,
+}: {
+  item: CustomDesignConfig['furniture'][number];
+  onSelect?: (instanceId: string) => void;
+}) {
+  const wood = getVariantOption(item.variants.wood)?.colorHex ?? '#5c4033';
+  const stone = getVariantOption(item.variants.stone)?.colorHex ?? '#f3f0ea';
+  const metal = getVariantOption(item.variants.metal)?.colorHex ?? '#c0c4cc';
+
+  const pos: [number, number, number] = [item.x, item.y ?? 0, item.z];
+  const rotY = (item.rotationYDeg * Math.PI) / 180;
+  const s = item.scale;
+
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    onSelect?.(item.instanceId);
+  };
+
+  if (item.assetId === 'kitchen-base-counter') {
+    return (
+      <group position={pos} rotation={[0, rotY, 0]} scale={[s, s, s]} onClick={handleClick}>
+        {/* Cabinet body */}
+        <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+          <boxGeometry args={[2.5, 0.84, 0.62]} />
+          <meshStandardMaterial color={wood} roughness={0.52} metalness={0.05} />
+        </mesh>
+        {/* Toe kick */}
+        <mesh position={[0, 0.04, 0.02]}>
+          <boxGeometry args={[2.46, 0.08, 0.56]} />
+          <meshStandardMaterial color="#1f2328" roughness={0.7} />
+        </mesh>
+        {/* Stone countertop */}
+        <mesh position={[0, 0.86, 0.01]} castShadow receiveShadow>
+          <boxGeometry args={[2.54, 0.04, 0.66]} />
+          <meshPhysicalMaterial color={stone} roughness={0.14} clearcoat={0.6} />
+        </mesh>
+        {/* Brass/Black handles */}
+        {[-0.85, -0.35, 0.25, 0.85].map((hx, idx) => (
+          <mesh key={idx} position={[hx, 0.62, 0.32]}>
+            <boxGeometry args={[0.14, 0.015, 0.02]} />
+            <meshStandardMaterial color={metal} metalness={0.85} roughness={0.25} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+
+  if (item.assetId === 'kitchen-upper-cabinets') {
+    return (
+      <group position={pos} rotation={[0, rotY, 0]} scale={[s, s, s]} onClick={handleClick}>
+        <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
+          <boxGeometry args={[2.45, 0.7, 0.34]} />
+          <meshStandardMaterial color={wood} roughness={0.48} metalness={0.05} />
+        </mesh>
+        <mesh position={[0, 0.01, 0]}>
+          <boxGeometry args={[2.4, 0.015, 0.28]} />
+          <meshStandardMaterial color="#fff3d6" emissive="#ffe3a3" emissiveIntensity={1.1} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (item.assetId === 'kitchen-cooktop-hood') {
+    return (
+      <group position={pos} rotation={[0, rotY, 0]} scale={[s, s, s]} onClick={handleClick}>
+        {/* Glass induction cooktop */}
+        <mesh position={[0, 0.015, 0]}>
+          <boxGeometry args={[0.72, 0.02, 0.48]} />
+          <meshPhysicalMaterial color="#16181c" roughness={0.08} clearcoat={0.9} />
+        </mesh>
+        {/* Range hood */}
+        <mesh position={[0, 0.72, -0.05]} castShadow>
+          <boxGeometry args={[0.76, 0.08, 0.46]} />
+          <meshStandardMaterial color={metal} metalness={0.8} roughness={0.28} />
+        </mesh>
+        <mesh position={[0, 1.08, -0.14]} castShadow>
+          <boxGeometry args={[0.28, 0.68, 0.24]} />
+          <meshStandardMaterial color={metal} metalness={0.8} roughness={0.28} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (item.assetId === 'kitchen-refrigerator') {
+    return (
+      <group position={pos} rotation={[0, rotY, 0]} scale={[s, s, s]} onClick={handleClick}>
+        <mesh position={[0, 0.98, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.82, 1.96, 0.68]} />
+          <meshStandardMaterial color="#2a2d34" metalness={0.75} roughness={0.28} />
+        </mesh>
+        {/* Vertical handles */}
+        {[-0.04, 0.04].map((hx, idx) => (
+          <mesh key={idx} position={[hx, 1.15, 0.36]}>
+            <boxGeometry args={[0.02, 0.72, 0.03]} />
+            <meshStandardMaterial color={metal} metalness={0.9} roughness={0.2} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+
+  // kitchen-island
+  return (
+    <group position={pos} rotation={[0, rotY, 0]} scale={[s, s, s]} onClick={handleClick}>
+      <mesh position={[0, 0.43, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.46, 0.86, 0.68]} />
+        <meshStandardMaterial color={wood} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.88, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.56, 0.045, 0.78]} />
+        <meshPhysicalMaterial color={stone} roughness={0.12} clearcoat={0.7} />
+      </mesh>
+    </group>
+  );
+}
+
 export function Custom3DScene({
   design,
   selectedSurfaceKey,
@@ -504,6 +623,15 @@ export function Custom3DScene({
       {design.furniture
         .filter((item) => item.visible !== false)
         .map((item) => {
+          if (item.assetId.startsWith('kitchen-')) {
+            return (
+              <KitchenProceduralAsset
+                key={item.instanceId}
+                item={item}
+                onSelect={onSelectFurniture}
+              />
+            );
+          }
           const placed: PlacedAsset = {
             instanceId: item.instanceId,
             assetId: item.assetId,

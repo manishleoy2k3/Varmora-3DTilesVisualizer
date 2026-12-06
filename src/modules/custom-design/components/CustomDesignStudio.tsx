@@ -73,6 +73,7 @@ import {
   CustomViewMode,
 } from '../types';
 import { FloorPlan2DEditor } from './FloorPlan2DEditor';
+import { SimpleDesignStudio } from './SimpleDesignStudio';
 
 const Custom3DCanvas = dynamic(
   () => import('./Custom3DCanvas').then((m) => m.Custom3DCanvas),
@@ -137,6 +138,7 @@ export function CustomDesignStudio() {
       return r.slice(0, -1);
     });
   }, []);
+  const [studioMode, setStudioMode] = useState<'simple' | 'advanced'>('simple');
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceLayoutMode>('split');
   const [viewMode, setViewMode] = useState<CustomViewMode>('orbit');
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('layout');
@@ -427,16 +429,38 @@ export function CustomDesignStudio() {
 
   const qrMatrix = useMemo(() => (shareUrl ? generateQrMatrix(shareUrl) : []), [shareUrl]);
 
+  if (studioMode === 'simple') {
+    return (
+      <SimpleDesignStudio
+        design={design}
+        setDesign={setDesign}
+        savedDesigns={savedDesigns}
+        onSaveDesign={handleSaveDesign}
+        onDeleteSavedDesign={(id) => setSavedDesigns(deleteSavedCustomDesign(id))}
+        onOpenAdvancedMode={() => setStudioMode('advanced')}
+        customTiles={customTiles}
+        onAddCustomTile={(tile) => setCustomTiles((prev) => [tile, ...prev])}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#0e0f13] text-zinc-100">
       {/* Top Studio Header */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#14151b] px-4 py-2.5">
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setStudioMode('simple')}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#d4a359]/40 bg-[#d4a359]/10 px-2.5 py-1.5 text-xs font-medium text-[#d4a359] hover:bg-[#d4a359]/20"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Simple Mode
+          </button>
           <Link
             href="/"
             className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/10"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
             Hub
           </Link>
           <div>

@@ -90,22 +90,22 @@ export default function Home() {
 
               <h3 className="text-2xl font-semibold text-white">Create Your Own Space</h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                Built for customers who want to design according to their actual room measurements.
-                Draw walls, doors, windows, and place fixtures in 2D, then explore in 3D.
+                Create your customer&apos;s room in under 5 minutes. Choose a room type, enter your
+                measurements, pick a luxury style, and preview Varmora tiles in 3D instantly.
               </p>
 
               <ul className="mt-5 space-y-2 text-xs text-zinc-300">
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-400" />
-                  Enter exact dimensions (e.g. 3.6 m × 3.0 m) & draw partition walls
+                  Guided 4-step flow: Room → Style → Varmora Tiles → 3D Preview
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-400" />
-                  Add doors, windows, and drag & drop sanitaryware or furniture
+                  Automatic 3D furnishing, fittings, lighting &amp; collision-safe layout
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-400" />
-                  2D-to-3D generation, Varmora tile application, renders, videos & WhatsApp share
+                  360° panoramas, 8K renders, walkthrough videos &amp; optional Advanced CAD Mode
                 </li>
               </ul>
             </div>
